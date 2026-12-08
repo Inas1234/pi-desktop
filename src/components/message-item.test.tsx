@@ -44,4 +44,29 @@ describe("MessageItem", () => {
     );
     expect(screen.getByText("**not parsed yet**")).toHaveClass("streaming-text");
   });
+
+  it("shows a failed turn's error as plain text with its recovery hint", () => {
+    const { container } = render(
+      <LazyMotion features={domAnimation}>
+        <MessageItem
+          showReasoning
+          message={{
+            id: "assistant",
+            type: "message",
+            role: "assistant",
+            text: "",
+            reasoning: "",
+            complete: true,
+            error: "OAuth refresh failed <b>for</b> openai-codex",
+            errorHint: "Run /login to sign in to this provider again, then retry.",
+          }}
+        />
+      </LazyMotion>,
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("the turn failed");
+    expect(screen.getByText("OAuth refresh failed <b>for</b> openai-codex")).toBeInTheDocument();
+    expect(screen.getByText(/Run \/login/)).toBeInTheDocument();
+    expect(container.querySelector("b")).toBeNull();
+    expect(container.querySelector(".message-body")).toBeNull();
+  });
 });

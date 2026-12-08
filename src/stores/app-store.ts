@@ -224,6 +224,27 @@ function customItem(message: PiMessage, id: string, complete: boolean): CustomIt
   };
 }
 
+const MAX_TURN_ERROR_CHARS = 2_000;
+const AUTH_ERROR_PATTERN =
+  /oauth|\bauth|unauthori[sz]ed|\b401\b|api[\s_-]?key|credential|\blog ?in\b|\bsign ?in\b/i;
+
+/** Error state for an assistant message Pi ended with `stopReason: "error"`, if any. */
+function assistantFailure(message: PiMessage): Pick<MessageItem, "error" | "errorHint"> {
+  if (message.stopReason !== "error") return {};
+  const raw =
+    typeof message.errorMessage === "string"
+      ? stripTerminalFormatting(message.errorMessage).trim()
+      : "";
+  const error = !raw
+    ? "The model request failed without details."
+    : raw.length > MAX_TURN_ERROR_CHARS
+      ? `${raw.slice(0, MAX_TURN_ERROR_CHARS)}…`
+      : raw;
+  return AUTH_ERROR_PATTERN.test(raw)
+    ? { error, errorHint: "Run /login to sign in to this provider again, then retry." }
+    : { error };
+}
+
 export function normalizeMessages(messages: PiMessage[]): TranscriptItem[] {
   const result: TranscriptItem[] = [];
   messages.forEach((message, index) => {
@@ -237,6 +258,7 @@ export function normalizeMessages(messages: PiMessage[]): TranscriptItem[] {
         reasoning: messageReasoning(message),
         complete: true,
         timestamp: message.timestamp,
+        ...(message.role === "assistant" ? assistantFailure(message) : {}),
       });
       if (message.role === "assistant") {
         for (const block of asBlocks(message).filter((entry) => entry.type === "toolCall")) {
@@ -703,8 +725,27 @@ function applyPiEvent(
           : [...runtime.messages, item],
       };
     }
-    const id = runtime.currentAssistantId ?? message.id;
+    const failure = assistantFailure(message);
+    const id =
+      runtime.currentAssistantId ??
+      message.id ??
+      (failure.error ? eventMessageId(message, seq) : undefined);
     if (!id) return runtime;
+    const exists = runtime.messages.some((entry) => entry.type === "message" && entry.id === id);
+    if (!exists && failure.error) {
+      // A turn can fail before message_start; still show why instead of dropping it.
+      const item: MessageItem = {
+        id,
+        type: "message",
+        role: "assistant",
+        text: messageText(message),
+        reasoning: messageReasoning(message),
+        complete: true,
+        timestamp: message.timestamp,
+        ...failure,
+      };
+      return { ...runtime, messages: [...runtime.messages, item], currentAssistantId: null };
+    }
     return {
       ...runtime,
       messages: updateMessage(runtime.messages, id, (item) => ({
@@ -712,6 +753,7 @@ function applyPiEvent(
         text: messageText(message) || item.text,
         reasoning: messageReasoning(message) || item.reasoning,
         complete: true,
+        ...failure,
       })),
       currentAssistantId: null,
     };
