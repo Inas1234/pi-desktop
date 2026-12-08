@@ -14,16 +14,19 @@ use crate::{
         AppEvent, AppSettings, BootstrapState, PackageCatalogPage, PackageCatalogQuery,
         PackageOperationRequest, PackageOperationResult, PackageProgress, PackageScope,
         PiEnvironmentReport, PiPackageRecord, ProjectRecord, PromptImage, ProviderCredentialStatus,
-        SessionPage, SessionSummary, SettingsPatch,
+        SessionPage, SessionSummary, SettingsPatch, TerminalEvent, TerminalInfo, TerminalShell,
+        TerminalShellOption,
     },
     packages::PiPackageManager,
     sessions,
+    terminal::{self, EventSink, TerminalManager},
 };
 
 pub struct AppState {
     pub manager: Arc<ProjectManager>,
     pub packages: Arc<PiPackageManager>,
     pub connectors: Arc<ConnectorManager>,
+    pub terminals: Arc<TerminalManager>,
 }
 
 #[tauri::command]
@@ -32,6 +35,11 @@ pub async fn initialize(
     state: State<'_, AppState>,
 ) -> AppResult<BootstrapState> {
     state.manager.set_channel(on_event);
+    // A (re)loaded WebView has no terminal tabs; don't leave orphaned shells.
+    let terminals = state.terminals.clone();
+    tokio::task::spawn_blocking(move || terminals.close_all())
+        .await
+        .map_err(|error| AppError::Message(format!("Terminal cleanup failed: {error}")))?;
     let config = state.manager.config.snapshot();
     Ok(BootstrapState {
         settings: config.settings,
@@ -104,6 +112,11 @@ pub async fn add_project(
 pub async fn remove_project(project_id: String, state: State<'_, AppState>) -> AppResult<()> {
     state.manager.stop_project(&project_id).await?;
     crate::chat_marks::forget_project(&state.manager.config, &project_id);
+    let terminals = state.terminals.clone();
+    let terminal_project = project_id.clone();
+    tokio::task::spawn_blocking(move || terminals.close_project(&terminal_project))
+        .await
+        .map_err(|error| AppError::Message(format!("Terminal cleanup failed: {error}")))?;
     state.manager.config.mutate(|config| {
         let original = config.projects.len();
         config.projects.retain(|project| project.id != project_id);
@@ -650,4 +663,68 @@ pub async fn import_connectors(
 #[tauri::command]
 pub async fn reload_connectors(state: State<'_, AppState>) -> AppResult<ConnectorChangeResult> {
     Ok(state.connectors.reload(Some(state.manager.clone())).await)
+}
+
+// Embedded terminal. These commands never accept a program, arguments, or a
+// directory: see the security notes at the top of `terminal.rs`.
+
+fn blocking_error(error: tokio::task::JoinError) -> AppError {
+    AppError::Message(format!("Terminal task failed: {error}"))
+}
+
+#[tauri::command]
+pub async fn list_terminal_shells() -> AppResult<Vec<TerminalShellOption>> {
+    tokio::task::spawn_blocking(terminal::shell_options)
+        .await
+        .map_err(blocking_error)
+}
+
+#[tauri::command]
+pub async fn open_terminal(
+    project_id: String,
+    shell: Option<TerminalShell>,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<TerminalEvent>,
+    state: State<'_, AppState>,
+) -> AppResult<TerminalInfo> {
+    let terminals = state.terminals.clone();
+    let sink: EventSink = Arc::new(move |event| {
+        let _ = on_event.send(event);
+    });
+    tokio::task::spawn_blocking(move || {
+        terminals.open(&project_id, shell, terminal::clamp_size(cols, rows), sink)
+    })
+    .await
+    .map_err(blocking_error)?
+}
+
+#[tauri::command]
+pub async fn write_terminal(
+    terminal_id: String,
+    data: String,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    let terminals = state.terminals.clone();
+    tokio::task::spawn_blocking(move || terminals.write(&terminal_id, &data))
+        .await
+        .map_err(blocking_error)?
+}
+
+#[tauri::command]
+pub fn resize_terminal(
+    terminal_id: String,
+    cols: u16,
+    rows: u16,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    state.terminals.resize(&terminal_id, cols, rows)
+}
+
+#[tauri::command]
+pub async fn close_terminal(terminal_id: String, state: State<'_, AppState>) -> AppResult<()> {
+    let terminals = state.terminals.clone();
+    tokio::task::spawn_blocking(move || terminals.close(&terminal_id))
+        .await
+        .map_err(blocking_error)
 }

@@ -200,6 +200,9 @@ impl ConfigStore {
                 }
                 config.settings.quick_entry_shortcut = shortcut.to_owned();
             }
+            if let Some(shell) = patch.terminal_shell {
+                config.settings.terminal_shell = shell;
+            }
             Ok(config.settings.clone())
         })
     }
@@ -426,6 +429,7 @@ mod tests {
             notify_on_completion: None,
             minimize_to_tray: None,
             quick_entry_shortcut: None,
+            terminal_shell: None,
         });
 
         assert!(result.is_err());

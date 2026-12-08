@@ -137,6 +137,24 @@ There is no embedded Node backend and no second conversation database.
   a prompt from anywhere. Optionally close or minimise to the tray instead of quitting.
 - Restore window state and respect the operating system's reduced-motion preference.
 
+### Terminal
+
+- Toggle a bottom terminal panel with `` Ctrl+` ``, open one from a project's terminal button in the
+  sidebar ("Open terminal here"), or run **New terminal** from the command palette.
+- Each tab is a real Windows pseudoconsole (ConPTY) session started in the project folder. Choose
+  Windows PowerShell (default), PowerShell 7, Command Prompt, or Git Bash per tab from the panel's
+  shell menu, and set the default shell there.
+- Copy with `Ctrl+C` while text is selected (or `Ctrl+Shift+C`), paste with `Ctrl+V`, or right-click
+  to copy a selection or paste. Drag the panel's top edge (or focus it and use the arrow keys) to
+  resize it.
+- Completed chat code blocks in shell, PowerShell, cmd, Python, or JavaScript have a
+  **Run in terminal** button. It places the code at a terminal prompt for you to review and press
+  Enter; it never executes anything by itself. Python and JavaScript are wrapped so the shell feeds
+  them to `python -` or `node -`. Multi-line code is bracket-pasted when the shell supports it
+  (Git Bash); otherwise it is held in a review strip above the terminal until you choose **Run**.
+- Hiding the panel keeps shells running. Closing a tab kills its whole process tree. Closing the last
+  tab unloads the terminal UI, and quitting the app kills every terminal.
+
 ### Runtime and safety
 
 - Discover `pi.cmd`, validate Pi 0.80.x compatibility, and allow a manual path override.
@@ -146,6 +164,8 @@ There is no embedded Node backend and no second conversation database.
 - Coalesce streaming deltas at a maximum cadence of roughly 33 ms.
 - Keep bounded RPC records, image attachments, and stderr diagnostics.
 - Assign Pi and its child processes to a Windows Job Object for reliable cleanup.
+- Start terminal shells suspended, place them in their own Job Object, and only then resume them, so
+  no process a terminal starts can outlive it.
 - Use a restrictive Tauri capability set and Content Security Policy.
 - Include no telemetry, analytics, or automatic updater.
 
@@ -242,6 +262,7 @@ trusted Authenticode signing identity.
 | `Ctrl+K` | Open the command palette |
 | `Ctrl+B` | Toggle the sidebar |
 | `Ctrl+Shift+G` | Toggle the changes panel |
+| `` Ctrl+` `` | Show or hide the terminal panel (opens a terminal the first time) |
 
 ## Development commands
 
@@ -298,6 +319,7 @@ Rust ProjectManager
   |-- Windows Job Object cleanup
   |-- serialized Pi package commands and bounded progress
   |-- MCP connector settings, secrets, and launch manifest
+  |-- terminal sessions (ConPTY, Job Object, ≤ 30 output frames/s per tab)
   |
   |  stdin/stdout JSONL RPC
   v
@@ -324,6 +346,8 @@ src/
   lib/slash-commands.ts    Desktop and Pi command autocomplete
   lib/changes.ts           Diff parsing, chat attribution, and light highlighting
   stores/app-store.ts      Normalized frontend event reducer/store
+  stores/terminal-store.ts Terminal tabs, panel state, and Run-in-terminal routing
+  components/terminal-panel.tsx  Lazy-loaded xterm.js terminal panel
   styles.css               Design tokens and application styling
 
 src-tauri/
@@ -341,6 +365,8 @@ src-tauri/
   src/credentials.rs       Windows Credential Manager integration
   src/providers.rs         Supported provider environment-key registry
   src/windows_job.rs       Windows child-process tree cleanup
+  src/pty.rs               Minimal ConPTY wrapper over windows-sys
+  src/terminal.rs          Terminal sessions, shell allow-list, cwd validation, output batching
   capabilities/            Minimum Tauri window permissions
 ```
 
@@ -451,6 +477,23 @@ Release measurements should use a packaged build and a representative 200-messag
 - No unbounded memory growth during repeated switching or a 30-minute idle period.
 
 These are release gates, not guarantees for debug builds.
+
+The terminal adds nothing until it is first opened: xterm.js (about 90 KB gzipped with its CSS) is a
+separate lazily loaded chunk, and no PTY, thread, or timer exists without an open tab. ConPTY is
+called directly through the existing `windows-sys` dependency, so the terminal adds no Rust crate.
+Each open tab costs one shell process, two blocked threads (output reader and exit watcher) with
+128 KiB stacks, and one parked async task. Output is sent in frames at most every 34 ms, at most
+16 × 8 KiB is queued between the reader and the frame task (a full queue back-pressures the shell),
+and each tab keeps 3,000 lines of scrollback.
+
+### Terminal security model
+
+The terminal is an explicit, user-driven session, not a command-execution API. The WebView can only
+start one shell from a fixed allow-list (`powershell`, `pwsh`, `cmd`, `gitBash`) in the folder of a
+project already registered in app config; Rust resolves the executable and re-validates the folder.
+It can then send keystrokes to, resize, or close a session that Rust created. No program path,
+argument, or working directory from the WebView is ever executed. Input is capped at 64 KiB per
+write and at eight concurrent terminals.
 
 ## Troubleshooting
 

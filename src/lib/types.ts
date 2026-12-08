@@ -11,6 +11,8 @@ export interface AppSettings {
   notifyOnCompletion?: boolean;
   minimizeToTray?: boolean;
   quickEntryShortcut?: string;
+  /** Default shell for new terminal tabs. Older configs omit it. */
+  terminalShell?: TerminalShell;
 }
 
 export interface ProjectRecord {
@@ -522,3 +524,25 @@ export interface ConnectorRuntimeStatus {
   servers: ConnectorRuntimeServer[];
   warnings: string[];
 }
+
+// Embedded terminal
+
+export type TerminalShell = "powershell" | "pwsh" | "cmd" | "gitBash";
+
+export interface TerminalShellOption {
+  id: TerminalShell;
+  label: string;
+  available: boolean;
+}
+
+export interface TerminalInfo {
+  id: string;
+  projectId: string;
+  shell: TerminalShell;
+  title: string;
+  cwd: string;
+}
+
+export type TerminalEvent =
+  | { type: "output"; data: string }
+  | { type: "exit"; code: number | null };
