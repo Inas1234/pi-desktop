@@ -1,12 +1,14 @@
 import { elementScroll, useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, LoaderCircle, RotateCcw } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { CustomMessage } from "@/components/custom-message";
 import { preloadMarkdown } from "@/components/lazy-markdown";
+import { MessageActions } from "@/components/message-actions";
 import { MessageItem } from "@/components/message-item";
 import { ToolCard } from "@/components/tool-card";
 import { Button } from "@/components/ui/button";
+import { lastAssistantId } from "@/lib/message-actions";
 import { prefersReducedMotion } from "@/lib/motion";
 import type { ProjectRecord, ProjectRuntime, TranscriptItem } from "@/lib/types";
 import { appStore } from "@/stores/app-store";
@@ -125,6 +127,8 @@ function Transcript({
   const [pinned, setPinnedState] = useState(true);
   const messages = runtime.messages;
   const sessionChanging = Boolean(runtime.sessionSwitchingTo || runtime.sessionTransitionPending);
+  const latestAssistantId = useMemo(() => lastAssistantId(messages), [messages]);
+  const idle = runtime.isSettled && !runtime.isStreaming && !sessionChanging;
 
   // Keyed by transcript id (not index) so measured heights survive older pages being
   // prepended. The callback stays referentially stable: the virtualizer recomputes every
@@ -307,7 +311,15 @@ function Transcript({
                 }}
               >
                 {item.type === "message" && (
-                  <MessageItem message={item} showReasoning={showReasoning} />
+                  <>
+                    <MessageItem message={item} showReasoning={showReasoning} />
+                    <MessageActions
+                      projectId={project.id}
+                      message={item}
+                      isLastAssistant={item.id === latestAssistantId}
+                      idle={idle}
+                    />
+                  </>
                 )}
                 {item.type === "tool" && <ToolCard tool={item} />}
                 {item.type === "custom" && <CustomMessage message={item} />}

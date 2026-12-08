@@ -7,6 +7,10 @@ export interface AppSettings {
   piPath: string | null;
   activeProjectId: string | null;
   showReasoning: boolean;
+  /** Rust always sends these; optional so older fixtures and payloads stay valid. */
+  notifyOnCompletion?: boolean;
+  minimizeToTray?: boolean;
+  quickEntryShortcut?: string;
 }
 
 export interface ProjectRecord {
@@ -47,6 +51,7 @@ export interface BootstrapState {
   dismissedNotificationKeys: string[];
   cachedCommandCatalogs: Record<string, PiCommand[]>;
   cachedSessionSummaries: Record<string, SessionSummary[]>;
+  chatMarks?: Record<string, ChatMarks>;
   startupWarning: string | null;
 }
 
@@ -329,6 +334,56 @@ export interface AppStoreState {
   commandPaletteOpen: boolean;
   packagesOpen: boolean;
   lastEventSeq: number;
+  /** Quality-of-life state; optional so existing state fixtures stay valid. */
+  chatMarks?: Record<string, ChatMarks>;
+  shortcutsOpen?: boolean;
+  contextFilesOpen?: boolean;
+  notice?: string | null;
+}
+
+/** Desktop-only pin/archive marks keyed by session file path. */
+export interface ChatMarks {
+  pinned: string[];
+  archived: string[];
+}
+
+export interface ForkRequest {
+  entryId?: string | null;
+  text?: string | null;
+  userIndexFromEnd?: number | null;
+  cloneCurrent?: boolean;
+}
+
+export interface ForkOutcome {
+  cancelled: boolean;
+  text: string | null;
+}
+
+export interface SessionSearchHit {
+  id: string;
+  path: string;
+  name: string | null;
+  preview: string | null;
+  snippet: string;
+  matchCount: number;
+  updatedAt: string;
+}
+
+export interface SessionSearchPage {
+  hits: SessionSearchHit[];
+  nextCursor: number | null;
+}
+
+export interface FileMention {
+  path: string;
+  isDir: boolean;
+}
+
+export interface ContextFile {
+  path: string;
+  label: string;
+  scope: "project" | "parent" | "global";
+  exists: boolean;
 }
 
 // Account profiles (several credentials per provider, chosen per project).

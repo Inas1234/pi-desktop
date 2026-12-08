@@ -179,6 +179,19 @@ impl ConfigStore {
             if let Some(show) = patch.show_reasoning {
                 config.settings.show_reasoning = show;
             }
+            if let Some(notify) = patch.notify_on_completion {
+                config.settings.notify_on_completion = notify;
+            }
+            if let Some(tray) = patch.minimize_to_tray {
+                config.settings.minimize_to_tray = tray;
+            }
+            if let Some(shortcut) = patch.quick_entry_shortcut {
+                let shortcut = shortcut.trim();
+                if shortcut.len() > 64 {
+                    return Err(AppError::Message("Shortcut is too long".into()));
+                }
+                config.settings.quick_entry_shortcut = shortcut.to_owned();
+            }
             Ok(config.settings.clone())
         })
     }
@@ -402,6 +415,9 @@ mod tests {
             pi_path: None,
             active_project_id: None,
             show_reasoning: None,
+            notify_on_completion: None,
+            minimize_to_tray: None,
+            quick_entry_shortcut: None,
         });
 
         assert!(result.is_err());

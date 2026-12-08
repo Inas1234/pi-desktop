@@ -133,7 +133,8 @@ describe("Sidebar", () => {
 
     await user.click(screen.getByRole("button", { name: "Expand Beta" }));
     const sessionButton = screen.getByRole("button", { name: "Open session Prepare release" });
-    await user.click(screen.getByRole("button", { name: "Delete session Prepare release" }));
+    await user.click(screen.getByRole("button", { name: "Chat actions for Prepare release" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Move to Recycle Bin" }));
 
     const confirm = screen.getByRole("button", {
       name: "Move Prepare release to Recycle Bin",

@@ -1,5 +1,7 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { AlertTriangle, FolderOpen, LoaderCircle, RefreshCw, Settings } from "lucide-react";
+import { AlertTriangle, FolderOpen, Info, LoaderCircle, RefreshCw, Settings } from "lucide-react";
 import { LazyMotion, MotionConfig } from "motion/react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 
@@ -22,6 +24,14 @@ const SettingsDialog = lazy(() =>
 );
 const CommandPalette = lazy(() =>
   import("@/components/command-palette").then((module) => ({ default: module.CommandPalette })),
+);
+const ShortcutHelp = lazy(() =>
+  import("@/components/shortcut-help").then((module) => ({ default: module.ShortcutHelp })),
+);
+const ContextFilesDialog = lazy(() =>
+  import("@/components/context-files-dialog").then((module) => ({
+    default: module.ContextFilesDialog,
+  })),
 );
 const PackageManagerDialog = lazy(() =>
   import("@/components/package-manager-dialog").then((module) => ({
@@ -68,9 +78,55 @@ export default function App() {
         event.preventDefault();
         window.dispatchEvent(new Event("pi:model-picker"));
       }
+      if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        const projectId = appStore.getSnapshot().activeProjectId;
+        if (projectId) void appStore.newSession(projectId);
+      }
+      if (event.ctrlKey && event.key === "/") {
+        event.preventDefault();
+        appStore.setShortcutsOpen(!appStore.getSnapshot().shortcutsOpen);
+      }
+      if (event.ctrlKey && event.key === ",") {
+        event.preventDefault();
+        appStore.setSettingsOpen(true);
+      }
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        window.dispatchEvent(new Event("pi:search-chats"));
+      }
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+
+  // Events from the tray menu and the global quick-entry window.
+  useEffect(() => {
+    if (!isTauri()) return;
+    const stops: Array<() => void> = [];
+    let disposed = false;
+    const keep = (stop: () => void) => {
+      if (disposed) stop();
+      else stops.push(stop);
+    };
+    void listen<{ text: string; newChat: boolean }>("quick-entry", (event) => {
+      void appStore.quickEntry(event.payload.text, event.payload.newChat);
+    })
+      .then(keep)
+      .catch(() => undefined);
+    void listen<{ action: string }>("desktop-action", (event) => {
+      const projectId = appStore.getSnapshot().activeProjectId;
+      if (event.payload.action === "new-chat" && projectId) {
+        void appStore.newSession(projectId);
+        window.dispatchEvent(new Event("pi:focus-composer"));
+      }
+    })
+      .then(keep)
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      for (const stop of stops) stop();
+    };
   }, []);
 
   async function chooseFirstProject() {
@@ -186,6 +242,13 @@ export default function App() {
               <small>Dismiss</small>
             </button>
           )}
+          {snapshot.notice && (
+            <button type="button" className="app-toast info" onClick={() => appStore.clearNotice()}>
+              <Info size={14} aria-hidden />
+              <span>{snapshot.notice}</span>
+              <small>Dismiss</small>
+            </button>
+          )}
           {project && runtime?.notifications[0] && (
             <button
               type="button"
@@ -206,6 +269,14 @@ export default function App() {
             {project && (
               <ExitPresence open={snapshot.packagesOpen}>
                 <PackageManagerDialog project={project} />
+              </ExitPresence>
+            )}
+            <ExitPresence open={Boolean(snapshot.shortcutsOpen)}>
+              <ShortcutHelp />
+            </ExitPresence>
+            {project && (
+              <ExitPresence open={Boolean(snapshot.contextFilesOpen)}>
+                <ContextFilesDialog project={project} />
               </ExitPresence>
             )}
           </Suspense>

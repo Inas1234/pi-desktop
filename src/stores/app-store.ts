@@ -1,10 +1,13 @@
 import { useSyncExternalStore } from "react";
 
 import { desktop } from "@/lib/bridge";
+import { type ForkPlan, planFork } from "@/lib/message-actions";
+import { qolDesktop } from "@/lib/qol-bridge";
 import type {
   AppEvent,
   AppSettings,
   AppStoreState,
+  ChatMarks,
   CustomItem,
   ExtensionUIRequest,
   MessageItem,
@@ -29,6 +32,9 @@ const defaultSettings: AppSettings = {
   piPath: null,
   activeProjectId: null,
   showReasoning: true,
+  notifyOnCompletion: true,
+  minimizeToTray: false,
+  quickEntryShortcut: "Ctrl+Alt+P",
 };
 
 export function createRuntime(): ProjectRuntime {
@@ -96,6 +102,10 @@ const initialState: AppStoreState = {
   commandPaletteOpen: false,
   packagesOpen: false,
   lastEventSeq: 0,
+  chatMarks: {},
+  shortcutsOpen: false,
+  contextFilesOpen: false,
+  notice: null,
 };
 
 let state = initialState;
@@ -1214,6 +1224,7 @@ export const appStore = {
         dismissedNotificationKeys: bootstrap.dismissedNotificationKeys,
         runtimes,
         sidebarOpen: !bootstrap.settings.sidebarCollapsed,
+        chatMarks: bootstrap.chatMarks ?? {},
       });
       applyTheme(bootstrap.settings);
       if (activeProjectId && bootstrap.environment.compatible) {
@@ -1443,6 +1454,70 @@ export const appStore = {
       patch({ error: errorMessage(error) });
     }
   },
+  /**
+   * Message actions (edit, retry, fork) all map onto Pi's own `fork`/`clone`
+   * RPC, which moves Pi to a new session file. The original chat is kept.
+   */
+  async forkFromMessage(
+    projectId: string,
+    messageId: string,
+    action: "fork" | "edit" | "retry",
+    editedText?: string,
+  ) {
+    const runtime = state.runtimes[projectId];
+    if (!runtime || runtime.sessionTransitionPending || runtime.sessionSwitchingTo) return;
+    if (runtime.isStreaming || !runtime.isSettled) {
+      patch({ error: "Wait for Pi to finish the current run first." });
+      return;
+    }
+    const plan = planFork(runtime.messages, messageId, action, editedText);
+    if (!plan) return;
+    await runForkPlan(projectId, plan);
+  },
+  async setChatMark(
+    projectId: string,
+    sessionPath: string,
+    mark: "pinned" | "archived",
+    enabled: boolean,
+  ) {
+    const marks = await withError(() =>
+      qolDesktop.setChatMark(projectId, sessionPath, mark, enabled),
+    );
+    if (marks) publish(withChatMarks(state, projectId, marks));
+  },
+  async renameSessionAt(projectId: string, sessionPath: string, name: string) {
+    const renamed = await withError(async () => {
+      await qolDesktop.renameSessionAt(projectId, sessionPath, name);
+      return true;
+    });
+    if (renamed) await refreshSessions(projectId);
+    return Boolean(renamed);
+  },
+  async exportChat(projectId: string, sessionPath?: string | null) {
+    const saved = await withError(() => qolDesktop.exportSessionMarkdown(projectId, sessionPath));
+    if (saved) patch({ notice: `Exported to ${saved}` });
+  },
+  /** Handles text from the global quick-entry window. */
+  async quickEntry(text: string, newChat: boolean) {
+    const projectId = state.activeProjectId;
+    if (!projectId) {
+      patch({ error: "Open a project before using quick entry." });
+      return;
+    }
+    await withError(() => desktop.activateProject(projectId));
+    if (newChat) await this.newSession(projectId);
+    const runtime = state.runtimes[projectId];
+    await this.send(projectId, text, [], runtime?.isStreaming ? "follow_up" : "prompt");
+  },
+  setShortcutsOpen(open: boolean) {
+    patch({ shortcutsOpen: open });
+  },
+  setContextFilesOpen(open: boolean) {
+    patch({ contextFilesOpen: open });
+  },
+  clearNotice() {
+    patch({ notice: null });
+  },
   _replaceForTest(next: AppStoreState) {
     publish(next);
   },
@@ -1460,6 +1535,34 @@ export const appStore = {
     patch({ providers });
   },
 };
+
+export function withChatMarks(
+  source: AppStoreState,
+  projectId: string,
+  marks: ChatMarks,
+): AppStoreState {
+  const chatMarks = { ...(source.chatMarks ?? {}) };
+  if (marks.pinned.length || marks.archived.length) chatMarks[projectId] = marks;
+  else delete chatMarks[projectId];
+  return { ...source, chatMarks };
+}
+
+async function runForkPlan(projectId: string, plan: ForkPlan) {
+  publish(beginSessionTransition(state, projectId, "new"));
+  const outcome = await withError(() => qolDesktop.forkSession(projectId, plan.request));
+  if (!outcome || outcome.cancelled) {
+    publish(cancelSessionTransition(state, projectId));
+    if (outcome?.cancelled) patch({ error: "A Pi extension cancelled the fork." });
+    return;
+  }
+  void refreshSessions(projectId);
+  if (plan.followUp.kind === "send") {
+    await appStore.send(projectId, plan.followUp.text, [], "prompt");
+  } else if (plan.followUp.kind === "prefill") {
+    const text = plan.followUp.text ?? outcome.text;
+    if (text) appStore.setComposerText(projectId, text);
+  }
+}
 
 export function useAppStore<T>(selector: (snapshot: AppStoreState) => T): T {
   const snapshot = useSyncExternalStore(

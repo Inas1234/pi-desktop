@@ -31,6 +31,9 @@ const previewBootstrap: BootstrapState = {
     piPath: null,
     activeProjectId: null,
     showReasoning: true,
+    notifyOnCompletion: true,
+    minimizeToTray: false,
+    quickEntryShortcut: "Ctrl+Alt+P",
   },
   projects: [],
   environment: {

@@ -41,6 +41,7 @@ pub async fn initialize(
         dismissed_notification_keys: config.dismissed_notification_keys,
         cached_command_catalogs: config.cached_command_catalogs,
         cached_session_summaries: config.cached_session_summaries,
+        chat_marks: config.chat_marks,
         startup_warning: state.manager.config.startup_warning(),
     })
 }
@@ -99,6 +100,7 @@ pub async fn add_project(
 #[tauri::command]
 pub async fn remove_project(project_id: String, state: State<'_, AppState>) -> AppResult<()> {
     state.manager.stop_project(&project_id).await?;
+    crate::chat_marks::forget_project(&state.manager.config, &project_id);
     state.manager.config.mutate(|config| {
         let original = config.projects.len();
         config.projects.retain(|project| project.id != project_id);
@@ -220,9 +222,12 @@ pub async fn trash_session(
             "Switch sessions before deleting the active session".into(),
         ));
     }
+    let marked_path = session_path.to_string_lossy().into_owned();
     tokio::task::spawn_blocking(move || sessions::trash_session(&project, &session_path))
         .await
-        .map_err(|error| AppError::Message(format!("Unable to delete session: {error}")))?
+        .map_err(|error| AppError::Message(format!("Unable to delete session: {error}")))??;
+    crate::chat_marks::forget_session(&state.manager.config, &project_id, &marked_path);
+    Ok(())
 }
 
 #[tauri::command]
@@ -386,12 +391,24 @@ pub fn get_settings(state: State<'_, AppState>) -> AppSettings {
 }
 
 #[tauri::command]
-pub async fn update_settings(
+pub async fn update_settings<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     patch: SettingsPatch,
     state: State<'_, AppState>,
 ) -> AppResult<AppSettings> {
     let restart_running = patch.pi_path.is_some();
+    #[cfg(feature = "desktop")]
+    if let Some(shortcut) = patch.quick_entry_shortcut.as_deref() {
+        crate::desktop_shell::validate_shortcut(shortcut)?;
+    }
+    let shortcut_changed = patch.quick_entry_shortcut.is_some();
     let settings = state.manager.config.update_settings(patch)?;
+    #[cfg(feature = "desktop")]
+    if shortcut_changed {
+        crate::desktop_shell::apply_settings(&app, &settings)?;
+    }
+    #[cfg(not(feature = "desktop"))]
+    let _ = (app, shortcut_changed);
     if restart_running {
         state.manager.restart_running_projects().await;
     }

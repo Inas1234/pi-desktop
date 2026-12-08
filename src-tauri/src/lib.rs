@@ -2,17 +2,27 @@
 
 mod account_commands;
 mod accounts;
+mod attachments;
 mod catalog;
+mod chat_export;
+mod chat_marks;
 mod commands;
 mod config;
 mod credentials;
+#[cfg(feature = "desktop")]
+mod desktop_shell;
 mod diagnostics;
 mod error;
+mod file_mentions;
 mod manager;
 mod models;
 mod packages;
+mod project_context;
 mod projection;
 mod providers;
+#[cfg(feature = "desktop")]
+mod qol_commands;
+mod session_search;
 mod sessions;
 mod windows_job;
 
@@ -42,15 +52,23 @@ pub fn run() {
     let packages = PiPackageManager::new(config.clone());
     let manager = ProjectManager::new(config, credentials);
     let setup_manager = manager.clone();
+    let shell_manager = manager.clone();
     let shutdown_manager = manager.clone();
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(
+            tauri_plugin_window_state::Builder::default()
+                .with_denylist(&[desktop_shell::QUICK_ENTRY_WINDOW])
+                .build(),
+        )
+        .plugin(tauri_plugin_notification::init())
+        .plugin(desktop_shell::global_shortcut_plugin())
         .manage(AppState { manager, packages })
-        .setup(move |_| {
+        .setup(move |app| {
             setup_manager.start_idle_reaper();
+            desktop_shell::setup(app, shell_manager.clone())?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -97,6 +115,18 @@ pub fn run() {
             account_commands::set_default_account,
             account_commands::start_account_login,
             account_commands::set_project_account,
+            qol_commands::fork_session,
+            qol_commands::rename_session_at,
+            qol_commands::set_chat_mark,
+            qol_commands::search_sessions,
+            qol_commands::export_session_markdown,
+            qol_commands::search_project_files,
+            qol_commands::list_context_files,
+            qol_commands::read_context_file,
+            qol_commands::write_context_file,
+            qol_commands::save_pasted_image,
+            qol_commands::quick_entry_submit,
+            qol_commands::quick_entry_dismiss,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pi Desktop");

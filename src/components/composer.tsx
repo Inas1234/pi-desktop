@@ -1,21 +1,49 @@
 import * as DropdownMenu from "@radix-ui/react-dropdown-menu";
+import { isTauri } from "@tauri-apps/api/core";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
-import { ArrowUp, ChevronDown, CircleStop, ImagePlus, Paperclip, X } from "lucide-react";
+import {
+  ArrowUp,
+  ChevronDown,
+  CircleStop,
+  File as FileIcon,
+  Folder,
+  ImagePlus,
+  Paperclip,
+  X,
+} from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { AccountModelLabel } from "@/components/account-picker";
 import { Button } from "@/components/ui/button";
 import { ExitPresence } from "@/components/ui/exit-presence";
 import {
+  draftKey,
+  loadDraft,
+  loadHistory,
+  rememberPrompt,
+  saveDraft,
+  stepHistory,
+} from "@/lib/composer-memory";
+import {
+  type ActiveMention,
+  activeMention,
+  appendMentions,
+  applyMention,
+  isImagePath,
+} from "@/lib/mentions";
+import { qolDesktop } from "@/lib/qol-bridge";
+import {
   desktopSlashCommand,
   interactiveSlashCommand,
   matchingSlashCommands,
 } from "@/lib/slash-commands";
-import type { ProjectRecord, ProjectRuntime, ThinkingLevel } from "@/lib/types";
+import type { FileMention, ProjectRecord, ProjectRuntime, ThinkingLevel } from "@/lib/types";
 import { compactNumber, fileName } from "@/lib/utils";
 import { appStore } from "@/stores/app-store";
 
 const MAX_IMAGES_PER_PROMPT = 8;
+const MAX_PASTED_IMAGE_BYTES = 20 * 1024 * 1024;
 
 const levels: ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 const ModelPicker = lazy(() =>
@@ -31,6 +59,17 @@ function contextPercent(runtime: ProjectRuntime): number | null {
   return total && window ? Math.min(100, Math.round((total / window) * 100)) : null;
 }
 
+/** Project-relative `/` path for files inside the project, absolute otherwise. */
+function mentionPath(projectPath: string, path: string): string {
+  const normalize = (value: string) => value.replaceAll("\\", "/").replace(/\/+$/, "");
+  const root = normalize(projectPath);
+  const target = normalize(path);
+  if (target.toLowerCase().startsWith(`${root.toLowerCase()}/`)) {
+    return target.slice(root.length + 1);
+  }
+  return path;
+}
+
 export function Composer({
   project,
   runtime,
@@ -38,12 +77,22 @@ export function Composer({
   project: ProjectRecord;
   runtime: ProjectRuntime;
 }) {
-  const [text, setText] = useState("");
+  const key = draftKey(project.id, runtime.state.sessionFile);
+  const [text, setText] = useState(() => loadDraft(key));
   const [images, setImages] = useState<string[]>([]);
   const [modelOpen, setModelOpen] = useState(false);
   const [activeCommand, setActiveCommand] = useState(0);
   const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
+  const [history, setHistory] = useState(() => loadHistory(project.id));
+  const [historyPosition, setHistoryPosition] = useState<number | null>(null);
+  const [mention, setMention] = useState<ActiveMention | null>(null);
+  const [mentionResults, setMentionResults] = useState<FileMention[]>([]);
+  const [activeMentionIndex, setActiveMentionIndex] = useState(0);
+  const [dragging, setDragging] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const loadedKey = useRef(key);
+  const prefilled = useRef(false);
+  const mentionRequest = useRef(0);
   const model = runtime.state.model;
   const sessionChanging = Boolean(runtime.sessionSwitchingTo || runtime.sessionTransitionPending);
   const sessionChangeLabel = runtime.sessionTransitionPending
@@ -61,10 +110,35 @@ export function Composer({
     () => (suggestionsDismissed ? [] : matchingSlashCommands(text, runtime.commands)),
     [runtime.commands, suggestionsDismissed, text],
   );
+  const mentions = mention && !suggestionsDismissed ? mentionResults : [];
+
+  // Each chat keeps its own unsent draft.
+  useEffect(() => {
+    if (loadedKey.current === key) return;
+    loadedKey.current = key;
+    setHistoryPosition(null);
+    setMention(null);
+    if (prefilled.current) {
+      // Text placed by a fork belongs to the chat that was just opened.
+      prefilled.current = false;
+      setText((current) => {
+        saveDraft(key, current);
+        return current;
+      });
+      return;
+    }
+    setText(loadDraft(key));
+  }, [key]);
+
+  useEffect(() => {
+    setHistory(loadHistory(project.id));
+  }, [project.id]);
 
   useEffect(() => {
     if (runtime.composerText == null) return;
     setText(runtime.composerText);
+    saveDraft(loadedKey.current, runtime.composerText);
+    prefilled.current = true;
     appStore.consumeComposerText(project.id);
     requestAnimationFrame(() => textarea.current?.focus());
   }, [project.id, runtime.composerText]);
@@ -83,6 +157,71 @@ export function Composer({
     return () => window.removeEventListener("pi:model-picker", openPicker);
   }, []);
 
+  useEffect(() => {
+    const focusComposer = () => textarea.current?.focus();
+    window.addEventListener("pi:focus-composer", focusComposer);
+    return () => window.removeEventListener("pi:focus-composer", focusComposer);
+  }, []);
+
+  // Files dropped anywhere on the window: images attach, other files become @mentions.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: addPaths only reads setters, refs and the project path.
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void getCurrentWebview()
+      .onDragDropEvent((event) => {
+        const payload = event.payload;
+        if (payload.type === "enter" || payload.type === "over") setDragging(true);
+        else if (payload.type === "leave") setDragging(false);
+        else if (payload.type === "drop") {
+          setDragging(false);
+          addPaths(payload.paths);
+        }
+      })
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, [project.path]);
+
+  function updateText(value: string) {
+    setText(value);
+    saveDraft(loadedKey.current, value);
+    prefilled.current = false;
+  }
+
+  function addImages(paths: string[]) {
+    if (!paths.length) return;
+    setImages((current) => {
+      const combined = [...new Set([...current, ...paths])];
+      if (combined.length > MAX_IMAGES_PER_PROMPT) {
+        appStore.showError(`Attach no more than ${MAX_IMAGES_PER_PROMPT} images at once.`);
+      }
+      return combined.slice(0, MAX_IMAGES_PER_PROMPT);
+    });
+  }
+
+  function addPaths(paths: string[]) {
+    addImages(paths.filter(isImagePath));
+    const others = paths
+      .filter((path) => !isImagePath(path))
+      .map((path) => mentionPath(project.path, path));
+    if (others.length) {
+      setText((current) => {
+        const next = appendMentions(current, others);
+        saveDraft(loadedKey.current, next);
+        return next;
+      });
+    }
+    requestAnimationFrame(() => textarea.current?.focus());
+  }
+
   async function attachImages() {
     const selected = await open({
       multiple: true,
@@ -95,19 +234,61 @@ export function Composer({
       : typeof selected === "string"
         ? [selected]
         : [];
-    if (!paths.length) return;
-    setImages((current) => {
-      const combined = [...new Set([...current, ...paths])];
-      if (combined.length > MAX_IMAGES_PER_PROMPT) {
-        appStore.showError(`Attach no more than ${MAX_IMAGES_PER_PROMPT} images at once.`);
+    addImages(paths);
+  }
+
+  async function pasteImages(files: File[]) {
+    const saved: string[] = [];
+    for (const file of files) {
+      if (file.size > MAX_PASTED_IMAGE_BYTES) {
+        appStore.showError("Pasted images are limited to 20 MB.");
+        continue;
       }
-      return combined.slice(0, MAX_IMAGES_PER_PROMPT);
+      try {
+        const bytes = new Uint8Array(await file.arrayBuffer());
+        saved.push(await qolDesktop.savePastedImage(bytes));
+      } catch (error) {
+        appStore.showError(error instanceof Error ? error.message : String(error));
+      }
+    }
+    addImages(saved);
+  }
+
+  function refreshMention(value: string, caret: number) {
+    const next = activeMention(value, caret);
+    setMention(next);
+    setActiveMentionIndex(0);
+    if (!next) {
+      setMentionResults([]);
+      return;
+    }
+    const request = ++mentionRequest.current;
+    void qolDesktop
+      .searchProjectFiles(project.id, next.query, 12)
+      .then((results) => {
+        if (request === mentionRequest.current) setMentionResults(results);
+      })
+      .catch(() => {
+        if (request === mentionRequest.current) setMentionResults([]);
+      });
+  }
+
+  function completeMention(choice = mentions[activeMentionIndex]) {
+    if (!choice || !mention) return;
+    const path = choice.isDir ? `${choice.path}/` : choice.path;
+    const next = applyMention(text, mention, path);
+    updateText(next.text);
+    setMention(null);
+    setMentionResults([]);
+    requestAnimationFrame(() => {
+      textarea.current?.focus();
+      textarea.current?.setSelectionRange(next.caret, next.caret);
     });
   }
 
   function completeCommand(command = commands[activeCommand]) {
     if (!command) return;
-    setText(`/${command.name} `);
+    updateText(`/${command.name} `);
     setSuggestionsDismissed(false);
     requestAnimationFrame(() => textarea.current?.focus());
   }
@@ -115,12 +296,15 @@ export function Composer({
   function runDesktopCommand(value: string): boolean {
     const command = desktopSlashCommand(value);
     if (!command) return false;
-    setText("");
+    updateText("");
     setImages([]);
     if (command === "new") void appStore.newSession(project.id);
     if (command === "model") setModelOpen(true);
     if (command === "settings" || command === "login") appStore.setSettingsOpen(true);
     if (command === "packages") appStore.setPackagesOpen(true);
+    if (command === "export") void appStore.exportChat(project.id);
+    if (command === "instructions") appStore.setContextFilesOpen(true);
+    if (command === "shortcuts") appStore.setShortcutsOpen(true);
     return true;
   }
 
@@ -140,10 +324,25 @@ export function Composer({
     const mode = behavior ?? (runtime.isStreaming ? "steer" : "prompt");
     const value = text;
     const attachments = images;
-    setText("");
+    updateText("");
     setImages([]);
+    setHistoryPosition(null);
+    setMention(null);
+    if (value.trim()) setHistory(rememberPrompt(project.id, value));
     void appStore.send(project.id, value, attachments, mode);
     requestAnimationFrame(() => textarea.current?.focus());
+  }
+
+  function recall(direction: "older" | "newer"): boolean {
+    const next = stepHistory(history, historyPosition, direction);
+    if (next === historyPosition) return direction === "older" && next !== null;
+    setHistoryPosition(next);
+    setText(next === null ? "" : history[next]);
+    requestAnimationFrame(() => {
+      const element = textarea.current;
+      if (element) element.setSelectionRange(element.value.length, element.value.length);
+    });
+    return true;
   }
 
   function cycleThinking() {
@@ -160,7 +359,12 @@ export function Composer({
           )}
         </div>
       )}
-      <div className="composer" data-streaming={runtime.isStreaming}>
+      <div className="composer" data-streaming={runtime.isStreaming} data-dragging={dragging}>
+        {dragging && (
+          <div className="composer-drop-hint" aria-hidden>
+            Drop images to attach · other files are added as @mentions
+          </div>
+        )}
         {images.length > 0 && (
           <div className="attachment-list">
             {images.map((path) => (
@@ -168,6 +372,7 @@ export function Composer({
                 <ImagePlus size={13} /> {fileName(path)}
                 <button
                   type="button"
+                  aria-label={`Remove ${fileName(path)}`}
                   onClick={() => setImages((value) => value.filter((item) => item !== path))}
                 >
                   <X size={12} />
@@ -198,6 +403,31 @@ export function Composer({
             ))}
           </div>
         )}
+        {commands.length === 0 && mentions.length > 0 && (
+          <div
+            className="command-suggestions mention-suggestions"
+            role="listbox"
+            aria-label="Project files"
+          >
+            {mentions.map((result, index) => (
+              <button
+                type="button"
+                role="option"
+                aria-selected={index === activeMentionIndex}
+                data-active={index === activeMentionIndex}
+                key={result.path}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => completeMention(result)}
+              >
+                <strong>
+                  {result.isDir ? <Folder size={12} /> : <FileIcon size={12} />}{" "}
+                  {fileName(result.path)}
+                </strong>
+                <span>{result.path}</span>
+              </button>
+            ))}
+          </div>
+        )}
         <textarea
           ref={textarea}
           value={text}
@@ -212,12 +442,22 @@ export function Composer({
                 : "> opening session..."
               : runtime.isStreaming
                 ? "> steer pi..."
-                : "> ask pi or run /command..."
+                : "> ask pi, @mention files, or run /command..."
           }
           onChange={(event) => {
-            setText(event.target.value);
+            updateText(event.target.value);
             setActiveCommand(0);
             setSuggestionsDismissed(false);
+            setHistoryPosition(null);
+            refreshMention(event.target.value, event.target.selectionStart);
+          }}
+          onPaste={(event) => {
+            const files = [...event.clipboardData.files].filter((file) =>
+              file.type.startsWith("image/"),
+            );
+            if (!files.length || event.clipboardData.getData("text/plain")) return;
+            event.preventDefault();
+            void pasteImages(files);
           }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return;
@@ -239,6 +479,47 @@ export function Composer({
             if (commands.length > 0 && event.key === "Escape") {
               event.preventDefault();
               setSuggestionsDismissed(true);
+              return;
+            }
+            if (mentions.length > 0) {
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                event.preventDefault();
+                const step = event.key === "ArrowDown" ? 1 : -1;
+                setActiveMentionIndex(
+                  (index) => (index + step + mentions.length) % mentions.length,
+                );
+                return;
+              }
+              if ((event.key === "Tab" && !event.shiftKey) || event.key === "Enter") {
+                event.preventDefault();
+                completeMention();
+                return;
+              }
+              if (event.key === "Escape") {
+                event.preventDefault();
+                setMention(null);
+                setMentionResults([]);
+                return;
+              }
+            }
+            if (
+              event.key === "ArrowUp" &&
+              !event.shiftKey &&
+              !event.altKey &&
+              !event.ctrlKey &&
+              (text === "" || historyPosition !== null) &&
+              recall("older")
+            ) {
+              event.preventDefault();
+              return;
+            }
+            if (
+              event.key === "ArrowDown" &&
+              historyPosition !== null &&
+              !event.shiftKey &&
+              recall("newer")
+            ) {
+              event.preventDefault();
               return;
             }
             if (event.key === "Escape" && runtime.isStreaming) {
@@ -267,7 +548,7 @@ export function Composer({
               variant="ghost"
               size="compact"
               aria-label="Attach image"
-              title="Attach image"
+              title="Attach image (or paste / drop)"
               onClick={() => void attachImages()}
             >
               <Paperclip size={15} />
@@ -341,7 +622,7 @@ export function Composer({
         <div className="composer-hint">
           {sessionChanging
             ? sessionChangeLabel
-            : `Enter ${runtime.isStreaming ? "steers" : "sends"} · Alt+Enter queues · Shift+Enter newline`}
+            : `Enter ${runtime.isStreaming ? "steers" : "sends"} · Alt+Enter queues · Shift+Enter newline · ↑ history`}
         </div>
       </div>
       {belowWidgets.length > 0 && (
