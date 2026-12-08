@@ -10,6 +10,7 @@ import {
   Settings,
   ShieldCheck,
   ShieldOff,
+  SquareTerminal,
   Trash2,
 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -26,6 +27,7 @@ import { desktop } from "@/lib/bridge";
 import type { SessionSummary } from "@/lib/types";
 import { relativeTime } from "@/lib/utils";
 import { appStore, useAppStore } from "@/stores/app-store";
+import { terminalStore } from "@/stores/terminal-store";
 
 const INITIAL_SESSION_LIMIT = 8;
 
@@ -210,6 +212,16 @@ export function Sidebar() {
                       />
                     )}
                   </button>
+                  <Button
+                    className="project-open-terminal"
+                    variant="ghost"
+                    size="compact"
+                    aria-label={`Open terminal in ${project.name}`}
+                    title="Open terminal here"
+                    onClick={() => void terminalStore.newTab(project.id)}
+                  >
+                    <SquareTerminal size={13} />
+                  </Button>
                   <Button
                     className="project-new-session"
                     variant="ghost"

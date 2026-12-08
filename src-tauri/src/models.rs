@@ -24,6 +24,8 @@ pub struct AppSettings {
     pub pi_path: Option<PathBuf>,
     pub active_project_id: Option<String>,
     pub show_reasoning: bool,
+    #[serde(default)]
+    pub terminal_shell: TerminalShell,
 }
 
 impl Default for AppSettings {
@@ -35,6 +37,7 @@ impl Default for AppSettings {
             pi_path: None,
             active_project_id: None,
             show_reasoning: true,
+            terminal_shell: TerminalShell::default(),
         }
     }
 }
@@ -269,4 +272,60 @@ pub struct SettingsPatch {
     pub pi_path: Option<Option<PathBuf>>,
     pub active_project_id: Option<Option<String>>,
     pub show_reasoning: Option<bool>,
+    #[serde(default)]
+    pub terminal_shell: Option<TerminalShell>,
+}
+
+// ---------------------------------------------------------------------------
+// Embedded terminal
+// ---------------------------------------------------------------------------
+
+/// The fixed set of shells the embedded terminal may start. The frontend can
+/// only choose one of these identifiers; Rust resolves the executable itself.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TerminalShell {
+    #[default]
+    Powershell,
+    Pwsh,
+    Cmd,
+    GitBash,
+}
+
+impl TerminalShell {
+    pub const ALL: [Self; 4] = [Self::Powershell, Self::Pwsh, Self::Cmd, Self::GitBash];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Powershell => "PowerShell",
+            Self::Pwsh => "PowerShell 7",
+            Self::Cmd => "Command Prompt",
+            Self::GitBash => "Git Bash",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalShellOption {
+    pub id: TerminalShell,
+    pub label: &'static str,
+    pub available: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TerminalInfo {
+    pub id: String,
+    pub project_id: String,
+    pub shell: TerminalShell,
+    pub title: String,
+    pub cwd: PathBuf,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum TerminalEvent {
+    Output { data: String },
+    Exit { code: Option<u32> },
 }

@@ -17,6 +17,10 @@ import type {
   ProviderCredentialStatus,
   SessionPage,
   SessionSummary,
+  TerminalEvent,
+  TerminalInfo,
+  TerminalShell,
+  TerminalShellOption,
 } from "@/lib/types";
 
 export type EventHandler = (event: AppEvent) => void;
@@ -128,4 +132,27 @@ export const desktop = {
   getSettings: () => call<AppSettings>("get_settings"),
   updateSettings: (patch: Partial<AppSettings>) => call<AppSettings>("update_settings", { patch }),
   openPiLogin: () => call<void>("open_pi_login"),
+  listTerminalShells: () => call<TerminalShellOption[]>("list_terminal_shells"),
+  async openTerminal(
+    projectId: string,
+    shell: TerminalShell | null,
+    size: { cols: number; rows: number },
+    onEvent: (event: TerminalEvent) => void,
+  ) {
+    if (!isTauri()) throw new Error("The terminal is available in the desktop app");
+    const channel = new Channel<TerminalEvent>();
+    channel.onmessage = onEvent;
+    return invoke<TerminalInfo>("open_terminal", {
+      projectId,
+      shell,
+      cols: size.cols,
+      rows: size.rows,
+      onEvent: channel,
+    });
+  },
+  writeTerminal: (terminalId: string, data: string) =>
+    call<void>("write_terminal", { terminalId, data }),
+  resizeTerminal: (terminalId: string, cols: number, rows: number) =>
+    call<void>("resize_terminal", { terminalId, cols, rows }),
+  closeTerminal: (terminalId: string) => call<void>("close_terminal", { terminalId }),
 };

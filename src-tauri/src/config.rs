@@ -174,6 +174,9 @@ impl ConfigStore {
             if let Some(show) = patch.show_reasoning {
                 config.settings.show_reasoning = show;
             }
+            if let Some(shell) = patch.terminal_shell {
+                config.settings.terminal_shell = shell;
+            }
             Ok(config.settings.clone())
         })
     }
@@ -397,6 +400,7 @@ mod tests {
             pi_path: None,
             active_project_id: None,
             show_reasoning: None,
+            terminal_shell: None,
         });
 
         assert!(result.is_err());

@@ -11,7 +11,9 @@ mod models;
 mod packages;
 mod projection;
 mod providers;
+mod pty;
 mod sessions;
+mod terminal;
 mod windows_job;
 
 #[cfg(feature = "desktop")]
@@ -27,6 +29,8 @@ use credentials::CredentialStore;
 use manager::ProjectManager;
 #[cfg(feature = "desktop")]
 use packages::PiPackageManager;
+#[cfg(feature = "desktop")]
+use terminal::TerminalManager;
 
 #[cfg(feature = "desktop")]
 pub fn run() {
@@ -38,6 +42,8 @@ pub fn run() {
     let config = Arc::new(ConfigStore::load());
     let credentials = Arc::new(CredentialStore);
     let packages = PiPackageManager::new(config.clone());
+    let terminals = TerminalManager::new(config.clone());
+    let shutdown_terminals = terminals.clone();
     let manager = ProjectManager::new(config, credentials);
     let setup_manager = manager.clone();
     let shutdown_manager = manager.clone();
@@ -46,7 +52,11 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .manage(AppState { manager, packages })
+        .manage(AppState {
+            manager,
+            packages,
+            terminals,
+        })
         .setup(move |_| {
             setup_manager.start_idle_reaper();
             Ok(())
@@ -87,12 +97,18 @@ pub fn run() {
             commands::cancel_pi_package_operation,
             commands::reload_pi_resources,
             commands::open_pi_package_config,
+            commands::list_terminal_shells,
+            commands::open_terminal,
+            commands::write_terminal,
+            commands::resize_terminal,
+            commands::close_terminal,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pi Desktop");
 
     app.run(move |_handle, event| {
         if matches!(event, tauri::RunEvent::Exit) {
+            shutdown_terminals.close_all();
             tauri::async_runtime::block_on(shutdown_manager.shutdown_all());
         }
     });

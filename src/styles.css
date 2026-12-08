@@ -3013,3 +3013,420 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   Embedded terminal panel (terminal-panel.tsx) and "Run in terminal" actions
+   --------------------------------------------------------------------------
+   The bar is chrome (--subtle); the active tab takes the terminal's own
+   --surface and drops the bar's bottom hairline, so tab and screen read as
+   one sheet. Colour appears only where it reports state: the running dot
+   and the warning glyph.
+   ========================================================================== */
+.terminal-panel {
+  position: relative;
+  z-index: 5;
+  display: flex;
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  isolation: isolate;
+}
+.terminal-panel[hidden],
+.terminal-view[hidden] {
+  display: none;
+}
+
+/* Resize handle: an 8px hit area straddling the top hairline. Only the
+   hairline itself thickens on hover/focus, so nothing shifts. */
+.terminal-resize {
+  position: absolute;
+  top: -4px;
+  left: 0;
+  z-index: 2;
+  width: 100%;
+  height: 8px;
+  border: 0;
+  background: transparent;
+  padding: 0;
+  cursor: row-resize;
+  outline: 0;
+  touch-action: none;
+}
+.terminal-resize::after {
+  position: absolute;
+  top: 3px;
+  right: 0;
+  left: 0;
+  height: 2px;
+  background: var(--ring);
+  content: "";
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.terminal-resize:hover::after,
+.terminal-resize:active::after,
+.terminal-resize:focus-visible::after {
+  opacity: 1;
+}
+.terminal-resize:active::after,
+.terminal-resize:focus-visible::after {
+  background: var(--fg);
+}
+
+/* Bar */
+.terminal-bar {
+  display: flex;
+  height: 32px;
+  flex: none;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  background: var(--subtle);
+}
+.terminal-bar button:not(:disabled),
+.terminal-notice button,
+.terminal-pending button,
+.code-run,
+.project-open-terminal {
+  cursor: pointer;
+}
+.terminal-bar button:disabled {
+  cursor: not-allowed;
+}
+.terminal-tabs {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: stretch;
+  /* Lets the active tab cover the bar's bottom hairline. */
+  margin-bottom: -1px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.terminal-tabs::-webkit-scrollbar {
+  display: none;
+}
+.terminal-tab {
+  display: flex;
+  flex: none;
+  align-items: stretch;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid transparent;
+  color: var(--muted);
+}
+.terminal-tab:hover {
+  color: var(--fg);
+}
+.terminal-tab[data-active="true"] {
+  border-bottom-color: var(--surface);
+  background: var(--surface);
+  color: var(--fg);
+}
+.terminal-tab > button {
+  display: flex;
+  align-items: center;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: 11px;
+  line-height: 1;
+}
+.terminal-tab > button[role="tab"] {
+  gap: 6px;
+  padding: 0 4px 0 10px;
+}
+.terminal-tab[data-active="true"] > button[role="tab"] {
+  font-weight: 600;
+}
+.terminal-tab > button:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -3px;
+}
+.terminal-tab-title {
+  max-width: 22ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.terminal-tab small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+.terminal-tab-project {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.terminal-tab-project::before {
+  margin-right: 6px;
+  color: var(--border);
+  content: "/";
+}
+.terminal-tab[data-status="exited"] .terminal-tab-title {
+  color: var(--muted);
+}
+/* Running is a filled green dot; exited is a hollow neutral ring, so the two
+   differ by shape as well as hue (and exited tabs also say so in text). */
+.terminal-dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border: 1px solid var(--success);
+  border-radius: 50%;
+  background: var(--success);
+}
+.terminal-dot.exited {
+  border-color: var(--muted);
+  background: transparent;
+}
+.terminal-tab .terminal-tab-close {
+  width: 22px;
+  justify-content: center;
+  margin-right: 2px;
+  padding: 0;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.terminal-tab:hover .terminal-tab-close,
+.terminal-tab[data-active="true"] .terminal-tab-close,
+.terminal-tab .terminal-tab-close:focus-visible {
+  opacity: 1;
+}
+.terminal-tab .terminal-tab-close svg {
+  box-sizing: content-box;
+  border-radius: 2px;
+  padding: 3px;
+}
+.terminal-tab .terminal-tab-close:hover {
+  color: var(--fg);
+}
+.terminal-tab .terminal-tab-close:hover svg {
+  background: var(--hover);
+}
+.terminal-tab .terminal-tab-close:active svg {
+  background: var(--border);
+}
+.terminal-starting {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 10px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+/* Actions: [+ v] is one split control (new terminal / which shell); hide
+   stands apart behind a hairline. */
+.terminal-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 6px;
+}
+.terminal-new {
+  display: flex;
+  align-items: center;
+}
+.terminal-new .terminal-shell-trigger {
+  width: 16px;
+}
+.terminal-shell-trigger[data-state="open"] {
+  background: var(--hover);
+  color: var(--fg);
+}
+.terminal-new + button {
+  position: relative;
+  margin-left: 6px;
+}
+.terminal-new + button::before {
+  position: absolute;
+  top: 3px;
+  bottom: 3px;
+  left: -7px;
+  width: 1px;
+  background: var(--border);
+  content: "";
+}
+.terminal-actions button:active:not(:disabled) {
+  background: var(--border);
+}
+
+/* Shell menu */
+.terminal-menu {
+  min-width: 200px;
+}
+.terminal-menu .menu-label {
+  padding: 6px 7px 2px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.terminal-menu .menu-item {
+  justify-content: space-between;
+  cursor: default;
+}
+.terminal-menu .menu-item[data-disabled] {
+  color: var(--faint);
+}
+.terminal-menu .menu-item small {
+  color: inherit;
+  font-size: 10px;
+}
+.terminal-menu-check {
+  display: flex;
+  color: var(--fg);
+}
+
+/* Notice and review strips */
+.terminal-notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding: 4px 6px 4px 10px;
+  font-size: 11px;
+  line-height: 1.45;
+}
+.terminal-notice > svg {
+  flex: none;
+  color: var(--warning);
+}
+.terminal-notice > span {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.terminal-pending {
+  display: flex;
+  max-height: 45%;
+  flex: none;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+}
+.terminal-pending-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  padding: 6px 6px 6px 10px;
+}
+.terminal-pending-head p {
+  min-width: 0;
+  max-width: 72ch;
+  flex: 1 1 28ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.45;
+}
+.terminal-pending-head strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+.terminal-pending-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+.terminal-pending-actions button:active {
+  opacity: 0.7;
+}
+.terminal-pending pre {
+  min-height: 0;
+  margin: 0;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  padding: 8px 10px;
+  background: var(--subtle);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.5;
+  tab-size: 2;
+}
+.terminal-pending pre:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+
+/* Screen. The left/top padding is the terminal's only inset; .terminal-view
+   fills the rest so FitAddon measures the real grid. */
+.terminal-views {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  padding: 6px 0 0 10px;
+}
+.terminal-view {
+  width: 100%;
+  height: 100%;
+}
+.terminal-view .xterm-viewport {
+  scrollbar-width: thin;
+}
+/* Sits where the first prompt line will appear, not centred like a dialog. */
+.terminal-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.5;
+}
+.terminal-empty kbd {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 0 4px;
+  background: var(--subtle);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: inherit;
+}
+
+/* Sidebar: mirrors .project-new-session (hidden until the row is hovered,
+   focused, or active). */
+.project-open-terminal {
+  opacity: 0;
+}
+.project-row:hover .project-open-terminal,
+.project-group[data-active="true"] .project-open-terminal,
+.project-open-terminal:focus-visible {
+  opacity: 1;
+}
+
+/* Chat code blocks: Run sits immediately left of Copy (24px button + 2px). */
+.code-run {
+  position: absolute;
+  top: 5px;
+  right: 31px;
+  z-index: 1;
+}
+.code-block.runnable pre {
+  padding-right: 64px;
+}
+.code-run:active,
+.project-open-terminal:active {
+  background: var(--border);
+}
+
+@media (hover: none) {
+  .terminal-tab .terminal-tab-close,
+  .project-open-terminal {
+    opacity: 1;
+  }
+}
+@media (max-width: 720px) {
+  .terminal-tab-title {
+    max-width: 14ch;
+  }
+  .terminal-tab-project {
+    display: none;
+  }
+}

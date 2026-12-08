@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { desktop } from "@/lib/bridge";
 import { appStore, useAppStore } from "@/stores/app-store";
+import { terminalStore, useTerminalStore } from "@/stores/terminal-store";
 
 const SettingsDialog = lazy(() =>
   import("@/components/settings-dialog").then((module) => ({ default: module.SettingsDialog })),
@@ -20,6 +21,7 @@ const SettingsDialog = lazy(() =>
 const CommandPalette = lazy(() =>
   import("@/components/command-palette").then((module) => ({ default: module.CommandPalette })),
 );
+const TerminalPanel = lazy(() => import("@/components/terminal-panel"));
 const PackageManagerDialog = lazy(() =>
   import("@/components/package-manager-dialog").then((module) => ({
     default: module.PackageManagerDialog,
@@ -29,6 +31,7 @@ const PackageManagerDialog = lazy(() =>
 export default function App() {
   const snapshot = useAppStore((value) => value);
   const [quickPath, setQuickPath] = useState<string | null>(null);
+  const terminalMounted = useTerminalStore((value) => value.mounted);
   const project = snapshot.projects.find((item) => item.id === snapshot.activeProjectId);
   const runtime = project ? snapshot.runtimes[project.id] : undefined;
 
@@ -49,6 +52,10 @@ export default function App() {
       if (event.ctrlKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
         appStore.setCommandPaletteOpen(true);
+      }
+      if (event.ctrlKey && event.code === "Backquote") {
+        event.preventDefault();
+        terminalStore.toggle(appStore.getSnapshot().activeProjectId);
       }
       if (event.ctrlKey && event.key.toLowerCase() === "l") {
         event.preventDefault();
@@ -161,6 +168,11 @@ export default function App() {
                     request={runtime.extensionRequests[0] ?? null}
                   />
                 </>
+              )}
+              {terminalMounted && (
+                <Suspense fallback={null}>
+                  <TerminalPanel />
+                </Suspense>
               )}
             </main>
           </div>

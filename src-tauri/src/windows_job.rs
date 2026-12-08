@@ -8,7 +8,7 @@ mod platform {
             JobObjects::{
                 AssignProcessToJobObject, CreateJobObjectW, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
                 JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectExtendedLimitInformation,
-                SetInformationJobObject,
+                SetInformationJobObject, TerminateJobObject,
             },
             Threading::{OpenProcess, PROCESS_SET_QUOTA, PROCESS_TERMINATE},
         },
@@ -55,6 +55,21 @@ mod platform {
                 Ok(Self(job))
             }
         }
+
+        /// Kills every process in the job immediately.
+        pub fn terminate(&self, exit_code: u32) {
+            unsafe {
+                TerminateJobObject(self.0, exit_code);
+            }
+        }
+
+        /// Whether `process` (a process handle) is a member of this job.
+        #[cfg(test)]
+        pub fn contains(&self, process: HANDLE) -> bool {
+            use windows_sys::Win32::System::JobObjects::IsProcessInJob;
+            let mut result = 0;
+            unsafe { IsProcessInJob(process, self.0, &mut result) != 0 && result != 0 }
+        }
     }
 
     impl Drop for JobGuard {
@@ -76,6 +91,8 @@ mod platform {
         pub fn attach(_process_id: u32) -> io::Result<Self> {
             Ok(Self)
         }
+
+        pub fn terminate(&self, _exit_code: u32) {}
     }
 }
 
