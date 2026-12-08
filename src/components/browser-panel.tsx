@@ -1,15 +1,6 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import {
-  ArrowLeft,
-  ArrowRight,
-  ExternalLink,
-  Globe,
-  Plus,
-  RotateCw,
-  Square,
-  X,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, Plus, RotateCw, Square, X } from "lucide-react";
 import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
@@ -125,6 +116,7 @@ export function BrowserPanel() {
         aria-orientation="vertical"
         aria-label="Resize browser"
         aria-valuenow={browser.width}
+        data-resizing={resizing || undefined}
         tabIndex={0}
         onPointerDown={(event) => {
           event.currentTarget.setPointerCapture(event.pointerId);
@@ -145,37 +137,54 @@ export function BrowserPanel() {
           browserStore.setWidth(browser.width + delta, window.innerWidth);
         }}
       />
-      <div className="browser-tabs" role="tablist" aria-label="Browser tabs">
-        {browser.tabs.map((tab) => (
-          <div key={tab.id} className="browser-tab" data-active={tab.id === browser.activeTabId}>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={tab.id === browser.activeTabId}
-              title={tab.url}
-              onClick={() => void browserStore.selectTab(tab.id)}
-            >
-              <span className="browser-tab-state">{tab.loading ? "~" : "·"}</span>
-              <span className="browser-tab-title">{tabLabel(tab.title, tab.url)}</span>
-            </button>
-            <button
-              type="button"
-              className="browser-tab-close"
-              aria-label={`Close ${tabLabel(tab.title, tab.url)}`}
-              onClick={() => void browserStore.closeTab(tab.id)}
-            >
-              <X size={11} />
-            </button>
-          </div>
-        ))}
+      <div className="browser-tabstrip">
+        <div className="browser-tabs" role="tablist" aria-label="Browser tabs">
+          {browser.tabs.map((tab) => {
+            const label = tabLabel(tab.title, tab.url);
+            const selected = tab.id === browser.activeTabId;
+            return (
+              <div
+                key={tab.id}
+                className="browser-tab"
+                role="presentation"
+                data-active={selected}
+                data-loading={tab.loading || undefined}
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-busy={tab.loading || undefined}
+                  title={tab.url}
+                  onClick={() => void browserStore.selectTab(tab.id)}
+                >
+                  <span className="browser-tab-state" aria-hidden="true">
+                    {tab.loading ? "~" : "·"}
+                  </span>
+                  <span className="browser-tab-title">{label}</span>
+                </button>
+                <button
+                  type="button"
+                  className="browser-tab-close"
+                  aria-label={`Close ${label}`}
+                  title={`Close ${label}`}
+                  onClick={() => void browserStore.closeTab(tab.id)}
+                >
+                  <X size={11} aria-hidden="true" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
         <Button
+          className="browser-new-tab"
           variant="ghost"
           size="compact"
           aria-label="New tab"
           title="New tab"
           onClick={() => void browserStore.newTab()}
         >
-          <Plus size={13} />
+          <Plus size={13} aria-hidden="true" />
         </Button>
         <Button
           className="browser-close"
@@ -185,7 +194,7 @@ export function BrowserPanel() {
           title="Close browser (Ctrl+Shift+B)"
           onClick={() => void browserStore.closePane()}
         >
-          <X size={13} />
+          <X size={13} aria-hidden="true" />
         </Button>
       </div>
       <form className="browser-toolbar" onSubmit={submit}>
@@ -197,7 +206,7 @@ export function BrowserPanel() {
           disabled={!active}
           onClick={() => void browserStore.back()}
         >
-          <ArrowLeft size={13} />
+          <ArrowLeft size={13} aria-hidden="true" />
         </Button>
         <Button
           variant="ghost"
@@ -207,7 +216,7 @@ export function BrowserPanel() {
           disabled={!active}
           onClick={() => void browserStore.forward()}
         >
-          <ArrowRight size={13} />
+          <ArrowRight size={13} aria-hidden="true" />
         </Button>
         {active?.loading ? (
           <Button
@@ -217,7 +226,7 @@ export function BrowserPanel() {
             title="Stop loading"
             onClick={() => void browserStore.stop()}
           >
-            <Square size={11} />
+            <Square size={11} aria-hidden="true" />
           </Button>
         ) : (
           <Button
@@ -228,7 +237,7 @@ export function BrowserPanel() {
             disabled={!active}
             onClick={() => void browserStore.reload()}
           >
-            <RotateCw size={12} />
+            <RotateCw size={12} aria-hidden="true" />
           </Button>
         )}
         <input
@@ -263,17 +272,19 @@ export function BrowserPanel() {
             if (externalUrl) void openUrl(externalUrl);
           }}
         >
-          <ExternalLink size={12} />
+          <ExternalLink size={12} aria-hidden="true" />
         </Button>
       </form>
       {browser.agent && (
         <div className="browser-agent" role="status">
-          <span className="browser-agent-mark">[pi]</span>
-          <span>
+          <span className="browser-agent-mark" aria-hidden="true">
+            [pi]
+          </span>
+          <span className="browser-agent-action">
             {agentProject ? `${agentProject}: ` : "Pi: "}
             {browser.agent.action}
           </span>
-          {browser.agent.detail && <code>{browser.agent.detail}</code>}
+          {browser.agent.detail && <code title={browser.agent.detail}>{browser.agent.detail}</code>}
         </div>
       )}
       {(browser.error || browser.notice) && (
@@ -283,19 +294,27 @@ export function BrowserPanel() {
           data-tone={browser.error ? "error" : "info"}
           onClick={() => browserStore.dismissNotice()}
         >
-          <span>{browser.error ?? browser.notice}</span>
+          <span className="browser-notice-mark" aria-hidden="true">
+            {browser.error ? "[x]" : "[i]"}
+          </span>
+          <span className="browser-notice-text">{browser.error ?? browser.notice}</span>
           <small>Dismiss</small>
         </button>
       )}
       <div ref={viewport} className="browser-viewport">
         {!hasTabs && (
           <div className="browser-empty">
-            <Globe size={18} />
-            <p>Type an address or search above.</p>
-            <p>
-              Links you click in chat open here, and local dev servers such as
-              <code> localhost:5173</code> work too. Pi can also browse here with its browser tools.
-            </p>
+            <span className="browser-empty-mark" aria-hidden="true">
+              [web]
+            </span>
+            <p className="browser-empty-lead">Type an address or search above.</p>
+            <ul>
+              <li>Links you click in chat open here.</li>
+              <li>
+                Local dev servers such as <code>localhost:5173</code> work too.
+              </li>
+              <li>Pi can also browse here with its browser tools.</li>
+            </ul>
           </div>
         )}
       </div>
