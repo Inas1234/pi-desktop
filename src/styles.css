@@ -11,18 +11,31 @@
   --canvas: #fbfaf8;
   --surface: #fdfcfb;
   --subtle: #f4f2ef;
+  /* Text colours are set by contrast, in both themes: --faint and the four status colours
+     reach 4.5:1 on every surface up to --hover, --muted reaches 7:1 on --canvas. Do not
+     lighten them or dim text with opacity. --border is a hairline, never a text colour. */
   --fg: #242220;
-  --muted: #706d68;
-  --faint: #a09d97;
+  --muted: #575551;
+  --faint: #6c6a66;
   --border: #dfddd8;
   --hover: #eeece8;
   --ring: #706d68;
-  --info: #3b6fa8;
-  --success: #2f7d55;
-  --warning: #a36c22;
-  --error: #b94b45;
+  --info: #3a6da5;
+  --success: #2d7751;
+  --warning: #91601e;
+  --error: #b24842;
   --sidebar-width: 260px;
   --titlebar-height: 36px;
+  --column-width: 800px;
+  /* Motion tokens. Rules and usage: docs/design-motion.md */
+  --motion-instant: 80ms;
+  --motion-fast: 120ms;
+  --motion-base: 160ms;
+  --motion-panel: 220ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --motion-shift: 4px;
+  --motion-delay-loading: 140ms;
 }
 
 .dark {
@@ -32,8 +45,8 @@
   --surface: #0d0e0e;
   --subtle: #111313;
   --fg: #e7e7e2;
-  --muted: #91948f;
-  --faint: #5e625f;
+  --muted: #999c97;
+  --faint: #7d837f;
   --border: #252827;
   --hover: #161918;
   --ring: #70746f;
@@ -67,6 +80,85 @@ textarea {
 ::selection {
   background: color-mix(in srgb, var(--info) 22%, transparent);
 }
+:where(button, a, summary, select, [role="button"], [role="option"], [tabindex]):focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 1px;
+}
+/* Tailwind's reset gives buttons the arrow cursor. The window controls keep it, as
+   native title-bar buttons do. */
+:where(
+  button:not(.window-controls *),
+  a[href],
+  summary,
+  select,
+  label[for],
+  [role="button"],
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  [role="menuitemcheckbox"],
+  [role="tab"],
+  [role="switch"]
+) {
+  cursor: pointer;
+}
+:where(button, select, [role="button"], [role="option"], [role="menuitem"]):where(
+  :disabled,
+  [aria-disabled="true"],
+  [data-disabled]
+) {
+  cursor: not-allowed;
+}
+:where(
+  .session-row-open,
+  .project-toggle,
+  .project-row-main,
+  .tool-header,
+  .subagent-row,
+  .model-row,
+  .provider-summary,
+  .session-retry,
+  .session-empty,
+  .session-more-results,
+  .project-empty,
+  .command-suggestions button,
+  .palette-list > button,
+  .extension-options button,
+  .window-controls button
+):focus-visible {
+  outline-offset: -1px;
+}
+:where(
+  .window-controls button,
+  .project-switcher,
+  .session-row,
+  .session-more,
+  .project-row,
+  .project-toggle,
+  .tool-header,
+  .text-control,
+  .reasoning-trigger,
+  .subagent-row,
+  .subagent-avatar,
+  .attachment-list button,
+  .dialog-close,
+  .extension-options button,
+  .package-tabs > button,
+  .package-scope button,
+  .theme-segment button,
+  .provider-summary,
+  .session-retry,
+  .session-empty,
+  .session-more-results,
+  .session-delete-confirm,
+  .session-delete-cancel,
+  .app-toast
+) {
+  transition:
+    color var(--motion-instant) var(--motion-ease),
+    background-color var(--motion-instant) var(--motion-ease),
+    border-color var(--motion-instant) var(--motion-ease);
+}
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -89,12 +181,15 @@ textarea {
   background: var(--canvas);
 }
 .app-body {
+  position: relative;
   display: flex;
   min-height: 0;
   flex: 1;
+  overflow: hidden;
 }
 .workspace {
   position: relative;
+  isolation: isolate;
   display: flex;
   min-width: 0;
   flex: 1;
@@ -158,6 +253,8 @@ textarea {
 }
 
 .sidebar {
+  position: relative;
+  z-index: 20;
   display: flex;
   width: var(--sidebar-width);
   min-width: var(--sidebar-width);
@@ -166,16 +263,18 @@ textarea {
   border-right: 1px solid var(--border);
   background: var(--surface);
   transition:
-    width 180ms ease,
-    min-width 180ms ease,
-    opacity 140ms ease;
+    transform var(--motion-panel) var(--motion-ease),
+    visibility 0s;
 }
+/* Closed: leave the flow at once (negative margin), then slide out on the compositor. */
 .sidebar[data-open="false"] {
-  width: 0;
-  min-width: 0;
-  border-right-color: transparent;
-  opacity: 0;
+  margin-right: calc(-1 * var(--sidebar-width));
+  transform: translateX(-100%);
+  visibility: hidden;
   pointer-events: none;
+  transition:
+    transform var(--motion-panel) var(--motion-ease),
+    visibility 0s linear var(--motion-panel);
 }
 .sidebar-brand {
   display: flex;
@@ -289,7 +388,7 @@ textarea {
   color: var(--muted);
 }
 .session-search:focus-within {
-  border-color: var(--border);
+  border-color: var(--ring);
   background: var(--surface);
 }
 .session-search input {
@@ -416,6 +515,7 @@ textarea {
   padding: 14px 10px;
   color: var(--muted);
   font-size: 11px;
+  animation: fade-in var(--motion-base) var(--motion-ease) var(--motion-delay-loading) both;
 }
 .session-empty {
   width: 100%;
@@ -454,9 +554,9 @@ textarea {
 
 /* Project-first navigation: flat groups with sessions nested beneath each project. */
 .sidebar-brand {
-  height: 42px;
+  height: 36px;
   gap: 6px;
-  padding: 0 8px 0 11px;
+  padding: 0 6px 0 11px;
 }
 .sidebar-brand-mode {
   margin-left: auto;
@@ -476,6 +576,11 @@ textarea {
   border-radius: 4px;
   color: var(--muted);
   background: var(--subtle);
+}
+.sidebar-search {
+  transition:
+    border-color var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease);
 }
 .sidebar-search:focus-within {
   border-color: var(--ring);
@@ -554,7 +659,7 @@ textarea {
   background: transparent;
 }
 .project-toggle svg {
-  transition: transform 140ms ease;
+  transition: transform var(--motion-fast) var(--motion-ease);
 }
 .project-toggle[aria-expanded="true"] svg {
   transform: rotate(90deg);
@@ -609,6 +714,12 @@ textarea {
   margin-right: 3px;
   opacity: 0;
 }
+.project-row .project-new-session {
+  transition:
+    opacity var(--motion-instant) var(--motion-ease),
+    color var(--motion-instant) var(--motion-ease),
+    background-color var(--motion-instant) var(--motion-ease);
+}
 .project-row:hover .project-new-session,
 .project-group[data-active="true"] .project-new-session,
 .project-new-session:focus-visible {
@@ -619,6 +730,7 @@ textarea {
   margin: 2px 0 6px 19px;
   padding-left: 8px;
   border-left: 1px solid var(--border);
+  animation: reveal-down var(--motion-base) var(--motion-ease);
 }
 .project-sessions .session-row {
   min-height: 29px;
@@ -818,14 +930,19 @@ textarea {
   display: flex;
   min-height: 0;
   flex: 1;
+  animation: fade-in var(--motion-base) var(--motion-ease);
 }
+/* Symmetric gutters keep the column centred on the composer whether or not a scrollbar shows. */
 .conversation-scroll {
   min-height: 0;
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 58px max(24px, calc((100% - 800px) / 2)) 24px;
-  scroll-padding-bottom: 24px;
+  overflow-anchor: none;
+  scrollbar-gutter: stable both-edges;
+  /* Vertical insets live in the virtualizer (TRANSCRIPT_PADDING_*) so its notion of "the
+     end" matches the real scroll extent. */
+  padding: 0 max(24px, calc((100% - var(--column-width)) / 2 - 6px));
 }
 .conversation-virtual {
   position: relative;
@@ -838,14 +955,72 @@ textarea {
   width: 100%;
   padding: 0 0 22px;
 }
+/* Consecutive tool calls read as one group. */
+.conversation-row[data-tight="true"] {
+  padding-bottom: 8px;
+}
+/* Only rows appended live enter; history, session loads and scroll remounts stay still. */
+.conversation-row[data-enter="true"] > * {
+  animation: row-enter var(--motion-base) var(--motion-ease);
+}
+/* Floats over the transcript so showing or hiding it never shifts the rows. */
 .history-loading {
+  position: absolute;
+  top: 44px;
+  left: 50%;
+  z-index: 5;
   display: flex;
-  height: 30px;
+  height: 24px;
   align-items: center;
   justify-content: center;
   gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  padding: 0 9px;
+  color: var(--muted);
+  background: var(--surface);
+  font-size: 9px;
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: fade-in var(--motion-base) var(--motion-ease) var(--motion-delay-loading) both;
+}
+.conversation-skeleton {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  gap: 9px;
+  width: min(var(--column-width), calc(100% - 60px));
+  margin: 0 auto;
+  padding: 58px 0 24px;
+  animation: fade-in var(--motion-base) var(--motion-ease) var(--motion-delay-loading) both;
+}
+.conversation-skeleton p {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 9px;
   color: var(--muted);
   font-size: 9px;
+}
+.skeleton-line {
+  height: 9px;
+  border-radius: 2px;
+  background: var(--subtle);
+}
+.skeleton-line[data-kind="label"] {
+  width: 34px;
+  height: 7px;
+  margin-top: 13px;
+  background: var(--hover);
+}
+.skeleton-line[data-kind="card"] {
+  height: 34px;
+  margin-top: 13px;
+  border: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
 }
 .conversation-empty {
   display: flex;
@@ -858,6 +1033,8 @@ textarea {
   margin: 0 auto;
   padding: 36px 0 160px;
   text-align: left;
+  /* Delayed so a transcript that hydrates quickly never flashes the empty prompt. */
+  animation: fade-in var(--motion-base) var(--motion-ease) var(--motion-delay-loading) both;
 }
 .empty-prompt {
   color: var(--muted);
@@ -968,8 +1145,24 @@ textarea {
   margin: 8px 0 12px;
   padding-left: 22px;
 }
+.message-body ul {
+  list-style: disc;
+}
+.message-body ol {
+  list-style: decimal;
+}
 .message-body li {
   margin: 3px 0;
+}
+.message-body li::marker {
+  color: var(--muted);
+}
+.message-body li > p {
+  margin-bottom: 4px;
+}
+/* Softens the one-off plain text → Markdown swap when a streamed reply completes. */
+.message-settled[data-settle="true"] {
+  animation: settle var(--motion-base) var(--motion-ease);
 }
 .message-body blockquote {
   margin: 10px 0;
@@ -1057,6 +1250,12 @@ textarea {
   color: var(--muted);
   font-size: 8px;
 }
+.reasoning-trigger:hover {
+  color: var(--fg);
+}
+.reasoning-trigger svg {
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
 .reasoning-trigger[data-state="open"] svg {
   transform: rotate(90deg);
 }
@@ -1067,6 +1266,9 @@ textarea {
   font-size: 9px;
   line-height: 1.55;
   white-space: pre-wrap;
+}
+.reasoning-content[data-state="open"] {
+  animation: reveal-down var(--motion-base) var(--motion-ease);
 }
 
 .tool-card {
@@ -1150,6 +1352,10 @@ textarea {
   overflow: auto;
   border-top: 1px solid var(--border);
   background: var(--subtle);
+}
+/* Height snaps (one virtualizer measure); only the contents ease in. */
+.tool-content > * {
+  animation: reveal-down var(--motion-base) var(--motion-ease);
 }
 .tool-content pre {
   min-width: 100%;
@@ -1323,7 +1529,6 @@ textarea {
   z-index: 1;
   border-color: var(--faint);
   color: var(--fg);
-  outline: none;
 }
 .subagent-avatar > span {
   position: absolute;
@@ -1372,7 +1577,6 @@ textarea {
 }
 .subagent-row:hover,
 .subagent-row:focus-visible {
-  outline: none;
   background: var(--hover);
 }
 .subagent-row-state {
@@ -1630,7 +1834,7 @@ textarea {
 .composer-wrap {
   position: relative;
   z-index: 6;
-  width: min(820px, calc(100% - 36px));
+  width: min(var(--column-width), calc(100% - 60px));
   flex: none;
   margin: 0 auto 24px;
 }
@@ -1640,9 +1844,10 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 4px;
   background: var(--canvas);
+  transition: border-color var(--motion-fast) var(--motion-ease);
 }
 .composer:focus-within {
-  border-color: color-mix(in srgb, var(--fg) 32%, var(--border));
+  border-color: color-mix(in srgb, var(--fg) 42%, var(--border));
 }
 .composer textarea {
   display: block;
@@ -1770,6 +1975,7 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 3px;
   background: var(--surface);
+  animation: reveal-up var(--motion-fast) var(--motion-ease);
 }
 .command-suggestions button {
   display: flex;
@@ -1867,6 +2073,7 @@ textarea {
   gap: 7px;
 }
 .quick-trust {
+  animation: reveal-down var(--motion-base) var(--motion-ease);
   display: flex;
   max-width: 520px;
   flex-direction: column;
@@ -1906,6 +2113,9 @@ textarea {
   background: var(--canvas);
   font-size: 9px;
 }
+.splash > * {
+  animation: fade-in var(--motion-base) var(--motion-ease) var(--motion-delay-loading) both;
+}
 .splash svg:first-child {
   width: 29px;
   height: 29px;
@@ -1917,7 +2127,10 @@ textarea {
   z-index: 100;
   inset: 0;
   background: color-mix(in srgb, #000 50%, transparent);
-  animation: fade-in 150ms ease;
+  animation: fade-in var(--motion-base) var(--motion-ease);
+}
+.dialog-overlay[data-state="closed"] {
+  animation: fade-out var(--motion-fast) var(--motion-ease-exit) forwards;
 }
 .dialog-content {
   position: fixed;
@@ -1932,7 +2145,10 @@ textarea {
   padding: 15px;
   color: var(--fg);
   background: var(--surface);
-  animation: dialog-in 180ms ease;
+  animation: dialog-in var(--motion-base) var(--motion-ease);
+}
+.dialog-content[data-state="closed"] {
+  animation: dialog-out var(--motion-fast) var(--motion-ease-exit) forwards;
 }
 .dialog-close {
   position: absolute;
@@ -1995,8 +2211,17 @@ textarea {
   color: var(--fg);
   background: var(--surface);
 }
+.field-input,
+.number-input,
+.extension-editor,
+.picker-search,
+.package-catalog-search {
+  transition: border-color var(--motion-fast) var(--motion-ease);
+}
 .field-input:focus,
-.number-input:focus {
+.number-input:focus,
+.extension-editor:focus,
+.picker-search:focus-within {
   border-color: var(--ring);
 }
 .extension-editor {
@@ -2039,7 +2264,13 @@ textarea {
   border-radius: 3px;
   padding: 4px;
   background: var(--surface);
-  animation: fade-in 120ms ease;
+  animation: reveal-down var(--motion-fast) var(--motion-ease);
+}
+.menu-content[data-side="top"] {
+  animation-name: reveal-up;
+}
+.menu-content[data-state="closed"] {
+  animation: fade-out var(--motion-instant) var(--motion-ease-exit) forwards;
 }
 .menu-item,
 .menu-project {
@@ -2364,8 +2595,9 @@ textarea {
   color: var(--muted);
   background: var(--subtle);
 }
-.package-catalog-search:focus-within {
-  border-color: var(--faint);
+.package-catalog-search:focus-within,
+.package-catalog-filters label:focus-within {
+  border-color: var(--ring);
 }
 .package-catalog-search input,
 .package-catalog-filters select {
@@ -2684,13 +2916,20 @@ textarea {
   padding: 2px;
   background: var(--subtle);
 }
+.switch {
+  transition:
+    background-color var(--motion-fast) var(--motion-ease),
+    border-color var(--motion-fast) var(--motion-ease);
+}
 .switch span {
   display: block;
   width: 12px;
   height: 12px;
   border-radius: 1px;
   background: var(--faint);
-  transition: transform 140ms ease;
+  transition:
+    transform var(--motion-fast) var(--motion-ease),
+    background-color var(--motion-fast) var(--motion-ease);
 }
 .switch[data-on="true"] {
   border-color: var(--fg);
@@ -2809,6 +3048,7 @@ textarea {
   color: var(--success);
 }
 .credential-editor {
+  animation: reveal-down var(--motion-base) var(--motion-ease);
   padding: 9px;
   border-top: 1px solid var(--border);
   background: var(--subtle);
@@ -2842,14 +3082,20 @@ textarea {
   font-size: 10px;
 }
 .protocol-warning {
-  margin-bottom: 12px;
+  position: absolute;
+  top: 45px;
+  right: max(24px, calc((100% - var(--column-width)) / 2));
+  left: max(24px, calc((100% - var(--column-width)) / 2));
+  z-index: 5;
+  animation: reveal-down var(--motion-base) var(--motion-ease);
 }
 .connection-error {
   position: absolute;
   top: 45px;
-  right: max(24px, calc((100% - 880px) / 2));
-  left: max(24px, calc((100% - 880px) / 2));
+  right: max(24px, calc((100% - var(--column-width)) / 2));
+  left: max(24px, calc((100% - var(--column-width)) / 2));
   z-index: 10;
+  animation: reveal-down var(--motion-base) var(--motion-ease);
   color: var(--error);
   border-color: color-mix(in srgb, var(--error) 40%, var(--border));
 }
@@ -2861,6 +3107,7 @@ textarea {
   border-radius: 50%;
   background: var(--surface);
   transform: translateX(-50%);
+  animation: jump-in var(--motion-base) var(--motion-ease);
 }
 .notice {
   border-left: 2px solid var(--info);
@@ -2889,6 +3136,9 @@ textarea {
   color: var(--fg);
   background: var(--surface);
   text-align: left;
+}
+.app-toast {
+  animation: reveal-up var(--motion-base) var(--motion-ease);
 }
 .app-toast.error {
   border-color: color-mix(in srgb, var(--error) 45%, var(--border));
@@ -2920,10 +3170,50 @@ textarea {
     opacity: 0;
   }
 }
+@keyframes fade-out {
+  to {
+    opacity: 0;
+  }
+}
 @keyframes dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 7px));
+    transform: translate(-50%, calc(-50% + var(--motion-shift)));
+  }
+}
+@keyframes dialog-out {
+  to {
+    opacity: 0;
+    transform: translate(-50%, calc(-50% + var(--motion-shift) / 2));
+  }
+}
+@keyframes reveal-down {
+  from {
+    opacity: 0;
+    transform: translateY(calc(-1 * var(--motion-shift)));
+  }
+}
+@keyframes reveal-up {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-shift));
+  }
+}
+@keyframes row-enter {
+  from {
+    opacity: 0;
+    transform: translateY(var(--motion-shift));
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0.6;
+  }
+}
+@keyframes jump-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, var(--motion-shift));
   }
 }
 
@@ -3008,8 +3298,13 @@ textarea {
   *::before,
   *::after {
     scroll-behavior: auto !important;
+    /* Animations keep a token duration so `animationend` still fires (Radix and
+       ExitPresence unmount on it). Transitions must be exactly 0s: any non-zero duration
+       with the default `transition-property: all` delays every scripted style write
+       (transcript height, row offsets) by a frame. */
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
   }
 }

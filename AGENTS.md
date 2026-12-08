@@ -180,7 +180,12 @@ only processes started by the current task; never kill every process listening o
 The UI is deliberately terminal-esque, not decorative.
 
 - Use the shared variables at the top of `src/styles.css`.
+- Follow `docs/design-motion.md` for motion tokens, shared keyframes, exit animations, focus rings,
+  and loading states before adding a panel, dialog, or popover.
 - Preserve the monochrome canvas/surface hierarchy.
+- Text colours meet WCAG AA in both themes: `--faint` and the status colours reach 4.5:1 on every
+  surface, `--muted` reaches 7:1 on the canvas. Do not lighten them, dim text with `opacity`, or
+  use `--border` as a text colour.
 - Reserve blue, green, yellow, and red for semantic information, success, warning, and failure.
 - Use hairline borders, compact radii, and no drop shadows or gradients.
 - Prefer spacing and typography for hierarchy instead of nested cards.
