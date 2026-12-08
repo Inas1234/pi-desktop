@@ -11,16 +11,19 @@
   --canvas: #fbfaf8;
   --surface: #fdfcfb;
   --subtle: #f4f2ef;
+  /* Text colours are set by contrast, in both themes: --faint and the four status colours
+     reach 4.5:1 on every surface up to --hover, --muted reaches 7:1 on --canvas. Do not
+     lighten them or dim text with opacity. --border is a hairline, never a text colour. */
   --fg: #242220;
-  --muted: #706d68;
-  --faint: #a09d97;
+  --muted: #575551;
+  --faint: #6c6a66;
   --border: #dfddd8;
   --hover: #eeece8;
   --ring: #706d68;
-  --info: #3b6fa8;
-  --success: #2f7d55;
-  --warning: #a36c22;
-  --error: #b94b45;
+  --info: #3a6da5;
+  --success: #2d7751;
+  --warning: #91601e;
+  --error: #b24842;
   --sidebar-width: 260px;
   --titlebar-height: 36px;
   --column-width: 800px;
@@ -42,8 +45,8 @@
   --surface: #0d0e0e;
   --subtle: #111313;
   --fg: #e7e7e2;
-  --muted: #91948f;
-  --faint: #5e625f;
+  --muted: #999c97;
+  --faint: #7d837f;
   --border: #252827;
   --hover: #161918;
   --ring: #70746f;
@@ -1844,7 +1847,7 @@ textarea {
   transition: border-color var(--motion-fast) var(--motion-ease);
 }
 .composer:focus-within {
-  border-color: color-mix(in srgb, var(--fg) 32%, var(--border));
+  border-color: color-mix(in srgb, var(--fg) 42%, var(--border));
 }
 .composer textarea {
   display: block;

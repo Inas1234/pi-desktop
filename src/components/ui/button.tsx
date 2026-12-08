@@ -13,7 +13,7 @@ const buttonVariants = cva(
           "border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] hover:bg-[var(--subtle)] active:bg-[var(--hover)]",
         ghost:
           "text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--fg)] active:bg-[var(--border)]",
-        danger: "bg-[var(--error)] text-white hover:opacity-85 active:opacity-70",
+        danger: "bg-[var(--error)] text-[var(--canvas)] hover:opacity-85 active:opacity-70",
       },
       size: {
         default: "h-8 px-3",
