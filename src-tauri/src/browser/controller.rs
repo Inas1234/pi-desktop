@@ -16,7 +16,7 @@ use tauri::{
 };
 use tokio::{
     sync::{Mutex as AsyncMutex, oneshot, watch},
-    time::{sleep, timeout},
+    time::timeout,
 };
 
 use super::{
@@ -27,8 +27,9 @@ use super::{
 };
 
 const MAIN_WINDOW: &str = "main";
-/// How long to wait after a click or Enter for a navigation to begin.
-const INTERACTION_SETTLE: Duration = Duration::from_millis(400);
+/// How long to wait after a click or Enter for a navigation to begin. Form
+/// posts can take a while before WebView2 reports the navigation start.
+const INTERACTION_SETTLE: Duration = Duration::from_millis(1_500);
 
 struct Tab {
     id: String,
@@ -37,6 +38,7 @@ struct Tab {
     title: String,
     loading: bool,
     loads: watch::Sender<u64>,
+    starts: watch::Sender<u64>,
 }
 
 #[derive(Default)]
@@ -230,6 +232,7 @@ impl BrowserController {
             let id = format!("tab-{}", inner.next_id);
             let label = format!("browser-{}", inner.next_id);
             let (loads, _) = watch::channel(0);
+            let (starts, _) = watch::channel(0);
             inner.tabs.push(Tab {
                 id: id.clone(),
                 label: label.clone(),
@@ -237,6 +240,7 @@ impl BrowserController {
                 title: String::new(),
                 loading: true,
                 loads,
+                starts,
             });
             (id, label, inner.bounds)
         };
@@ -254,6 +258,7 @@ impl BrowserController {
                         load_controller.update_tab(webview.label(), |tab| {
                             tab.loading = true;
                             tab.url = url;
+                            tab.starts.send_modify(|count| *count += 1);
                         });
                     }
                     PageLoadEvent::Finished => {
@@ -416,20 +421,42 @@ impl BrowserController {
         )
     }
 
-    /// After a click or key press, waits for any navigation it started.
-    async fn settle(&self, tab_id: &str, since: u64) {
-        sleep(INTERACTION_SETTLE).await;
-        let loading = self
+    /// Load counters (started, finished) used to detect navigations an
+    /// interaction triggers.
+    fn load_marks(&self, tab_id: &str) -> (u64, u64) {
+        self.inner
+            .lock()
+            .tabs
+            .iter()
+            .find(|tab| tab.id == tab_id)
+            .map(|tab| (*tab.starts.borrow(), *tab.loads.borrow()))
+            .unwrap_or_default()
+    }
+
+    /// After a click or key press, waits briefly for a navigation to start
+    /// and, if one did, for it to finish.
+    async fn settle(&self, tab_id: &str, (started, finished): (u64, u64)) {
+        let Some(mut starts) = self
             .inner
             .lock()
             .tabs
             .iter()
-            .any(|tab| tab.id == tab_id && tab.loading);
-        let changed = self
-            .load_receiver(tab_id)
-            .is_some_and(|receiver| *receiver.borrow() > since);
-        if loading && !changed {
-            self.wait_for_load(tab_id, since, NAVIGATION_TIMEOUT).await;
+            .find(|tab| tab.id == tab_id)
+            .map(|tab| tab.starts.subscribe())
+        else {
+            return;
+        };
+        let navigated = matches!(
+            timeout(
+                INTERACTION_SETTLE,
+                starts.wait_for(|count| *count > started)
+            )
+            .await,
+            Ok(Ok(_))
+        );
+        if navigated {
+            self.wait_for_load(tab_id, finished, NAVIGATION_TIMEOUT)
+                .await;
         }
     }
 
@@ -675,7 +702,7 @@ impl BrowserController {
 
     async fn agent_click(&self, selector: &str) -> BrowserResult<Value> {
         let (id, label) = self.require_active()?;
-        let since = self.load_receiver(&id).map(|r| *r.borrow()).unwrap_or(0);
+        let since = self.load_marks(&id);
         let script = format!(
             r#"(() => {{
   const selector = {selector};
@@ -727,7 +754,7 @@ impl BrowserController {
         clear: bool,
     ) -> BrowserResult<Value> {
         let (id, label) = self.require_active()?;
-        let since = self.load_receiver(&id).map(|r| *r.borrow()).unwrap_or(0);
+        let since = self.load_marks(&id);
         let script = format!(
             r#"(() => {{
   const selector = {selector};
