@@ -5,6 +5,7 @@ use tauri::{State, ipc::Channel};
 use uuid::Uuid;
 
 use crate::{
+    connectors::{ConnectorChangeResult, ConnectorInput, ConnectorManager, ConnectorRecord},
     credentials::pi_agent_dir,
     error::{AppError, AppResult},
     manager::ProjectManager,
@@ -21,6 +22,7 @@ use crate::{
 pub struct AppState {
     pub manager: Arc<ProjectManager>,
     pub packages: Arc<PiPackageManager>,
+    pub connectors: Arc<ConnectorManager>,
 }
 
 #[tauri::command]
@@ -516,4 +518,59 @@ fn command(command_type: &str) -> Map<String, Value> {
     let mut value = Map::new();
     value.insert("type".into(), Value::String(command_type.to_owned()));
     value
+}
+
+#[tauri::command]
+pub fn list_connectors(state: State<'_, AppState>) -> Vec<ConnectorRecord> {
+    state.connectors.list()
+}
+
+#[tauri::command]
+pub async fn save_connector(
+    input: ConnectorInput,
+    state: State<'_, AppState>,
+) -> AppResult<ConnectorChangeResult> {
+    state
+        .connectors
+        .save(Some(state.manager.clone()), input)
+        .await
+}
+
+#[tauri::command]
+pub async fn delete_connector(
+    connector_id: String,
+    state: State<'_, AppState>,
+) -> AppResult<ConnectorChangeResult> {
+    state
+        .connectors
+        .delete(Some(state.manager.clone()), &connector_id)
+        .await
+}
+
+#[tauri::command]
+pub async fn set_connector_enabled(
+    connector_id: String,
+    enabled: bool,
+    state: State<'_, AppState>,
+) -> AppResult<ConnectorChangeResult> {
+    state
+        .connectors
+        .set_enabled(Some(state.manager.clone()), &connector_id, enabled)
+        .await
+}
+
+#[tauri::command]
+pub async fn import_connectors(
+    document: String,
+    state: State<'_, AppState>,
+) -> AppResult<ConnectorChangeResult> {
+    state
+        .connectors
+        .import(Some(state.manager.clone()), &document)
+        .await
+}
+
+#[tauri::command]
+pub async fn reload_connectors(state: State<'_, AppState>) -> AppResult<ConnectorChangeResult> {
+    Ok(state.connectors.reload(Some(state.manager.clone())).await)
 }

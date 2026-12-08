@@ -4454,3 +4454,384 @@ textarea {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* ---------------------------------------------------------------------------
+   Connectors (MCP servers) — Settings → Connectors
+
+   Status colour lives in the 6px square marker only; labels stay in --fg or
+   --muted because the light-theme semantic tokens fall just under 4.5:1 as
+   8px text on --surface and --hover.
+   --------------------------------------------------------------------------- */
+.connector-heading-actions {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+/* Messages: plain line for neutral notices, tinted hairline box for warning/error. */
+.connector-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 8px 0 0;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.connector-message[data-tone] {
+  --tone: var(--warning);
+  border: 1px solid color-mix(in srgb, var(--tone) 45%, var(--border));
+  border-radius: 2px;
+  padding: 6px 8px;
+  color: var(--fg);
+}
+.connector-message[data-tone="error"] {
+  --tone: var(--error);
+}
+.connector-message[data-tone]::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  margin-top: 4px;
+  border-radius: 1px;
+  background: var(--tone);
+  content: "";
+}
+
+/* Empty and loading share one box so resolving to "empty" does not move anything. */
+.connector-empty {
+  margin: 12px 0 0;
+  border: 1px dashed var(--border);
+  border-radius: 2px;
+  padding: 12px;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.45;
+}
+
+/* List rows: name | fixed status column | switch | edit | remove. */
+.connector-list {
+  margin-top: 12px;
+}
+.connector-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  column-gap: 4px;
+  padding-right: 6px;
+  background: var(--surface);
+}
+.connector-row:has(.connector-summary:hover) {
+  background: var(--hover);
+}
+.connector-row:has(.connector-summary:active) {
+  background: color-mix(in srgb, var(--hover) 55%, var(--border));
+}
+.connector-summary {
+  display: grid;
+  min-width: 0;
+  height: 44px;
+  grid-template-columns: 12px minmax(0, 1fr) 96px;
+  align-items: center;
+  column-gap: 8px;
+  border: 0;
+  padding: 0 4px 0 9px;
+  color: var(--fg);
+  background: transparent;
+  text-align: left;
+}
+.connector-summary:focus-visible,
+.connector-row .switch:focus-visible,
+.connector-field .theme-segment button:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.connector-row .switch:focus-visible {
+  outline-offset: 2px;
+}
+.connector-chevron {
+  color: var(--muted);
+  transition: transform 120ms ease-out;
+}
+.connector-summary[aria-expanded="true"] .connector-chevron {
+  transform: rotate(90deg);
+}
+.connector-identity {
+  min-width: 0;
+}
+.connector-identity strong,
+.connector-identity small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.connector-identity strong {
+  font-size: 10px;
+  font-weight: 600;
+}
+.connector-identity small {
+  margin-top: 2px;
+  color: var(--muted);
+  font-size: 8px;
+}
+.provider-row[data-enabled="false"] .connector-identity strong {
+  color: var(--muted);
+  font-weight: 500;
+}
+.connector-state {
+  --tone: var(--muted);
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  color: var(--fg);
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.connector-state::before {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border: 1px solid var(--tone);
+  border-radius: 1px;
+  background: var(--tone);
+  content: "";
+}
+.connector-state[data-tone="muted"] {
+  color: var(--muted);
+}
+.connector-state[data-tone="muted"]::before {
+  background: transparent;
+}
+.connector-state[data-tone="success"] {
+  --tone: var(--success);
+}
+.connector-state[data-tone="info"] {
+  --tone: var(--info);
+}
+.connector-state[data-tone="warning"] {
+  --tone: var(--warning);
+}
+.connector-state[data-tone="error"] {
+  --tone: var(--error);
+}
+/* --muted drops under 4.5:1 on --hover in the light theme. */
+.connector-summary:hover .connector-identity small,
+.connector-summary:hover .connector-state[data-tone="muted"],
+.provider-row[data-enabled="false"] .connector-summary:hover strong {
+  color: var(--fg);
+}
+.connector-row .switch:active span {
+  background: var(--muted);
+}
+.connector-row .switch[data-on="true"]:active span {
+  background: var(--subtle);
+}
+.connector-row .switch:disabled {
+  opacity: 0.45;
+}
+.connector-row .connector-remove:hover {
+  color: var(--error);
+}
+
+/* Expanded row: indented to sit under the server name. */
+.connector-details {
+  border-top: 1px solid var(--border);
+  padding: 8px 12px 8px 29px;
+  background: var(--subtle);
+  font-size: 9px;
+  line-height: 1.45;
+}
+.connector-details > p {
+  margin: 0;
+  color: var(--muted);
+}
+.connector-error {
+  overflow: auto;
+  max-height: 120px;
+  margin: 0;
+  border: 1px solid color-mix(in srgb, var(--error) 45%, var(--border));
+  border-radius: 2px;
+  padding: 6px 8px;
+  color: var(--fg);
+  background: var(--surface);
+  font: inherit;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.connector-error:not(:last-child) {
+  margin-bottom: 8px;
+}
+.connector-tools {
+  overflow: auto;
+  max-height: 220px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.connector-tools li {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 6fr);
+  column-gap: 12px;
+  padding: 2px 0;
+}
+.connector-tools code,
+.connector-tools span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.connector-tools code {
+  color: var(--fg);
+  font: inherit;
+}
+.connector-tools span {
+  color: var(--muted);
+}
+
+/* Editor and import panel: one bordered --subtle panel, groups separated by space. */
+.connector-editor {
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  background: var(--subtle);
+}
+.connector-editor-title {
+  overflow: hidden;
+  margin: 0;
+  padding: 12px 12px 0;
+  font-size: 9px;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.connector-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 12px 4px;
+}
+.connector-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 8px 12px;
+}
+.connector-grid[data-layout="options"] {
+  grid-template-columns: 132px minmax(0, 1fr);
+}
+.connector-field {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 4px;
+}
+.connector-field > span {
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1.45;
+}
+.connector-field .field-input {
+  width: 100%;
+  height: 30px;
+  font-size: 10px;
+}
+.connector-field .field-input:hover,
+.connector-textarea:hover {
+  border-color: var(--faint);
+}
+.connector-field .field-input:focus,
+.connector-textarea:focus {
+  border-color: var(--ring);
+}
+.connector-field .field-input::placeholder,
+.connector-textarea::placeholder {
+  color: var(--muted);
+}
+.connector-field select.field-input {
+  padding-right: 4px;
+  font-family: inherit;
+}
+.connector-field option {
+  color: var(--fg);
+  background: var(--surface);
+}
+.connector-field .theme-segment {
+  align-self: flex-start;
+  height: 30px;
+}
+.connector-field .theme-segment button {
+  height: 24px;
+  padding: 0 12px;
+  text-transform: none;
+}
+.connector-field .theme-segment button:hover {
+  color: var(--fg);
+}
+.connector-field .theme-segment button:active {
+  background: var(--hover);
+}
+.connector-textarea {
+  display: block;
+  width: 100%;
+  min-height: 30px;
+  resize: vertical;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  outline: 0;
+  padding: 7px 9px;
+  color: var(--fg);
+  background: var(--surface);
+  font: inherit;
+  font-size: 10px;
+  line-height: 1.5;
+}
+.connector-secret {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  align-items: center;
+  gap: 4px;
+}
+.connector-secret .field-input[readonly] {
+  color: var(--muted);
+  background: var(--subtle);
+}
+.connector-secret .field-input[readonly]:hover {
+  border-color: var(--border);
+}
+.connector-add-secret {
+  align-self: flex-start;
+}
+.connector-editor-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  margin-top: 12px;
+  border-top: 1px solid var(--border);
+  padding: 8px 12px;
+}
+@media (max-width: 640px) {
+  .settings-heading:has(.connector-heading-actions) {
+    flex-direction: column;
+  }
+  .connector-heading-actions {
+    flex-wrap: wrap;
+  }
+  .connector-summary {
+    grid-template-columns: 12px minmax(0, 1fr) 84px;
+  }
+  .connector-grid,
+  .connector-grid[data-layout="options"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .connector-tools li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .connector-tools span {
+    white-space: normal;
+  }
+}

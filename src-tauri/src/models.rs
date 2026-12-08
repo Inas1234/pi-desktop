@@ -72,6 +72,7 @@ pub struct AppConfig {
     #[serde(default)]
     pub accounts: crate::accounts::AccountsConfig,
     pub chat_marks: HashMap<String, ChatMarks>,
+    pub connectors: Vec<crate::connectors::ConnectorRecord>,
 }
 
 #[derive(Debug, Clone, Serialize)]

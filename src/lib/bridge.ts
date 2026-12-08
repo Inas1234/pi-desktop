@@ -6,6 +6,9 @@ import type {
   AppSettings,
   BootstrapState,
   NewAccountRequest,
+  ConnectorChangeResult,
+  ConnectorInput,
+  ConnectorRecord,
   PackageCatalogPage,
   PackageCatalogQuery,
   PackageOperationRequest,
@@ -148,4 +151,14 @@ export const desktop = {
     call<AccountsState>("start_account_login", { accountId }),
   setProjectAccount: (projectId: string, accountId: string) =>
     call<AccountsState>("set_project_account", { projectId, accountId }),
+  listConnectors: () => call<ConnectorRecord[]>("list_connectors"),
+  saveConnector: (input: ConnectorInput) =>
+    call<ConnectorChangeResult>("save_connector", { input }),
+  deleteConnector: (connectorId: string) =>
+    call<ConnectorChangeResult>("delete_connector", { connectorId }),
+  setConnectorEnabled: (connectorId: string, enabled: boolean) =>
+    call<ConnectorChangeResult>("set_connector_enabled", { connectorId, enabled }),
+  importConnectors: (document: string) =>
+    call<ConnectorChangeResult>("import_connectors", { document }),
+  reloadConnectors: () => call<ConnectorChangeResult>("reload_connectors"),
 };

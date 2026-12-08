@@ -313,6 +313,7 @@ export interface ProjectRuntime {
   composerText: string | null;
   notifications: ExtensionNotification[];
   status: Record<string, string>;
+  connectors: ConnectorRuntimeStatus | null;
   widgets: Record<string, ExtensionWidget>;
   extensionTitle: string | null;
   warning: string | null;
@@ -419,4 +420,69 @@ export interface NewAccountRequest {
   label: string;
   provider: string;
   kind: Exclude<AccountKind, "pi_default">;
+}
+
+export type ConnectorTransport = "stdio" | "http";
+export type ConnectorExposure = "direct" | "deferred" | "codemode" | "hidden";
+
+/** Non-secret connector settings; env and header values live in Credential Manager. */
+export interface ConnectorRecord {
+  id: string;
+  name: string;
+  enabled: boolean;
+  transport: ConnectorTransport;
+  command: string | null;
+  args: string[];
+  cwd: string | null;
+  url: string | null;
+  envKeys: string[];
+  headerKeys: string[];
+  timeoutSeconds: number | null;
+  exposure: ConnectorExposure | null;
+  description: string | null;
+}
+
+/** `value: null` keeps the secret already stored for an existing connector. */
+export interface ConnectorSecretInput {
+  key: string;
+  value: string | null;
+}
+
+export interface ConnectorInput {
+  id: string | null;
+  name: string;
+  enabled: boolean;
+  transport: ConnectorTransport;
+  command: string | null;
+  args: string[];
+  cwd: string | null;
+  url: string | null;
+  env: ConnectorSecretInput[];
+  headers: ConnectorSecretInput[];
+  timeoutSeconds: number | null;
+  exposure: ConnectorExposure | null;
+  description: string | null;
+}
+
+export interface ConnectorChangeResult {
+  connectors: ConnectorRecord[];
+  restartedProjectIds: string[];
+  warnings: string[];
+}
+
+export type ConnectorServerState = "connecting" | "connected" | "error" | "disabled" | "registered";
+
+export interface ConnectorRuntimeServer {
+  name: string;
+  state: ConnectorServerState;
+  error: string | null;
+  tools: { name: string; description: string | null }[];
+  toolCount: number;
+}
+
+/** Live status reported by the bundled connectors extension inside a Pi process. */
+export interface ConnectorRuntimeStatus {
+  mode: "client" | "pi";
+  servers: ConnectorRuntimeServer[];
+  warnings: string[];
 }

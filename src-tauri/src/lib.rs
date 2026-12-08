@@ -8,6 +8,7 @@ mod chat_export;
 mod chat_marks;
 mod commands;
 mod config;
+mod connectors;
 mod credentials;
 #[cfg(feature = "desktop")]
 mod desktop_shell;
@@ -34,6 +35,8 @@ use commands::AppState;
 #[cfg(feature = "desktop")]
 use config::ConfigStore;
 #[cfg(feature = "desktop")]
+use connectors::ConnectorManager;
+#[cfg(feature = "desktop")]
 use credentials::CredentialStore;
 #[cfg(feature = "desktop")]
 use manager::ProjectManager;
@@ -50,6 +53,7 @@ pub fn run() {
     let config = Arc::new(ConfigStore::load());
     let credentials = Arc::new(CredentialStore);
     let packages = PiPackageManager::new(config.clone());
+    let connectors = ConnectorManager::new(config.clone());
     let manager = ProjectManager::new(config, credentials);
     let setup_manager = manager.clone();
     let shell_manager = manager.clone();
@@ -65,7 +69,11 @@ pub fn run() {
         )
         .plugin(tauri_plugin_notification::init())
         .plugin(desktop_shell::global_shortcut_plugin())
-        .manage(AppState { manager, packages })
+        .manage(AppState {
+            manager,
+            packages,
+            connectors,
+        })
         .setup(move |app| {
             setup_manager.start_idle_reaper();
             desktop_shell::setup(app, shell_manager.clone())?;
@@ -127,6 +135,12 @@ pub fn run() {
             qol_commands::save_pasted_image,
             qol_commands::quick_entry_submit,
             qol_commands::quick_entry_dismiss,
+            commands::list_connectors,
+            commands::save_connector,
+            commands::delete_connector,
+            commands::set_connector_enabled,
+            commands::import_connectors,
+            commands::reload_connectors,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pi Desktop");

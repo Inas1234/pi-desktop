@@ -3,6 +3,7 @@ import { useSyncExternalStore } from "react";
 import { desktop } from "@/lib/bridge";
 import { type ForkPlan, planFork } from "@/lib/message-actions";
 import { qolDesktop } from "@/lib/qol-bridge";
+import { CONNECTOR_STATUS_KEY, parseConnectorStatus } from "@/lib/connectors";
 import type {
   AppEvent,
   AppSettings,
@@ -64,6 +65,7 @@ export function createRuntime(): ProjectRuntime {
     composerText: null,
     notifications: [],
     status: {},
+    connectors: null,
     widgets: {},
     extensionTitle: null,
     warning: null,
@@ -581,6 +583,7 @@ function clearExtensionTransient(runtime: ProjectRuntime): ProjectRuntime {
     extensionRequests: [],
     notifications: [],
     status: {},
+    connectors: null,
     widgets: {},
     extensionTitle: null,
   };
@@ -818,6 +821,9 @@ function applyPiEvent(
           },
         ].slice(-10),
       };
+    }
+    if (request.method === "setStatus" && request.statusKey === CONNECTOR_STATUS_KEY) {
+      return { ...runtime, connectors: parseConnectorStatus(request.statusText) };
     }
     if (request.method === "setStatus") {
       const key = String(request.statusKey ?? "extension");
