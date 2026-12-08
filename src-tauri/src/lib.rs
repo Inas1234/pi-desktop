@@ -6,6 +6,7 @@ mod attachments;
 mod catalog;
 mod chat_export;
 mod chat_marks;
+mod changes;
 mod commands;
 mod config;
 mod connectors;
@@ -141,6 +142,10 @@ pub fn run() {
             commands::set_connector_enabled,
             commands::import_connectors,
             commands::reload_connectors,
+            commands::list_changes,
+            commands::file_diff,
+            commands::discard_file_change,
+            commands::open_changed_file,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pi Desktop");

@@ -9,6 +9,8 @@ import type {
   ConnectorChangeResult,
   ConnectorInput,
   ConnectorRecord,
+  ChangesReport,
+  FileDiff,
   PackageCatalogPage,
   PackageCatalogQuery,
   PackageOperationRequest,
@@ -161,4 +163,10 @@ export const desktop = {
   importConnectors: (document: string) =>
     call<ConnectorChangeResult>("import_connectors", { document }),
   reloadConnectors: () => call<ConnectorChangeResult>("reload_connectors"),
+  listChanges: (projectId: string) => call<ChangesReport>("list_changes", { projectId }),
+  fileDiff: (projectId: string, path: string) => call<FileDiff>("file_diff", { projectId, path }),
+  discardFileChange: (projectId: string, path: string) =>
+    call<void>("discard_file_change", { projectId, path }),
+  openChangedFile: (projectId: string, path: string) =>
+    call<void>("open_changed_file", { projectId, path }),
 };

@@ -6,6 +6,7 @@ use uuid::Uuid;
 
 use crate::{
     connectors::{ConnectorChangeResult, ConnectorInput, ConnectorManager, ConnectorRecord},
+    changes::{self, ChangesReport, FileDiff},
     credentials::pi_agent_dir,
     error::{AppError, AppResult},
     manager::ProjectManager,
@@ -512,6 +513,82 @@ pub fn open_pi_package_config(
     state: State<'_, AppState>,
 ) -> AppResult<()> {
     state.packages.open_config(&project_id, scope)
+}
+
+// --- Changes panel -----------------------------------------------------------------------------
+
+fn project_path(state: &State<'_, AppState>, project_id: &str) -> AppResult<PathBuf> {
+    state
+        .manager
+        .config
+        .project(project_id)
+        .map(|project| project.path)
+        .ok_or(AppError::ProjectNotFound)
+}
+
+#[tauri::command]
+pub async fn list_changes(
+    project_id: String,
+    state: State<'_, AppState>,
+) -> AppResult<ChangesReport> {
+    let path = project_path(&state, &project_id)?;
+    changes::list_changes(&path).await
+}
+
+#[tauri::command]
+pub async fn file_diff(
+    project_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> AppResult<FileDiff> {
+    let project = project_path(&state, &project_id)?;
+    changes::file_diff(&project, &path).await
+}
+
+#[tauri::command]
+pub async fn discard_file_change(
+    project_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    let project = project_path(&state, &project_id)?;
+    changes::discard_file(&project, &path).await
+}
+
+#[tauri::command]
+pub fn open_changed_file(
+    project_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    let project = project_path(&state, &project_id)?;
+    let target = changes::resolve_existing_file(&project, &path)?;
+    // Prefer VS Code when it is installed; otherwise use the default association, except for
+    // types Windows would execute instead of open, which go to Notepad.
+    if let Ok(code) = which::which("code") {
+        crate::diagnostics::command_for(&code)
+            .arg(&target)
+            .spawn()?;
+        return Ok(());
+    }
+    if changes::is_shell_executable(&target) {
+        std::process::Command::new("notepad.exe")
+            .arg(&target)
+            .spawn()?;
+        return Ok(());
+    }
+    #[cfg(feature = "desktop")]
+    {
+        tauri_plugin_opener::open_path(&target, None::<&str>)
+            .map_err(|error| AppError::Message(format!("Unable to open the file: {error}")))
+    }
+    #[cfg(not(feature = "desktop"))]
+    {
+        let _ = target;
+        Err(AppError::Message(
+            "Opening files requires the desktop build".into(),
+        ))
+    }
 }
 
 fn command(command_type: &str) -> Map<String, Value> {

@@ -287,6 +287,41 @@ export interface PackageOperationResult {
   warnings: string[];
 }
 
+export type ChangeStatus =
+  | "modified"
+  | "added"
+  | "deleted"
+  | "untracked"
+  | "conflicted"
+  | "typechange";
+
+export interface ChangedFile {
+  path: string;
+  status: ChangeStatus;
+  added: number | null;
+  removed: number | null;
+  binary: boolean;
+}
+
+export interface ChangesReport {
+  source: "git" | "none";
+  repoRoot: string | null;
+  files: ChangedFile[];
+  truncated: boolean;
+  message: string | null;
+}
+
+export interface FileDiff {
+  path: string;
+  status: ChangeStatus | null;
+  binary: boolean;
+  tooLarge: boolean;
+  patch: string | null;
+  added: number;
+  removed: number;
+  message: string | null;
+}
+
 export interface ProjectRuntime {
   connection: "stopped" | "starting" | "connected" | "error";
   connectionMessage: string | null;
@@ -334,6 +369,7 @@ export interface AppStoreState {
   settingsOpen: boolean;
   commandPaletteOpen: boolean;
   packagesOpen: boolean;
+  changesOpen: boolean;
   lastEventSeq: number;
   /** Quality-of-life state; optional so existing state fixtures stay valid. */
   chatMarks?: Record<string, ChatMarks>;
