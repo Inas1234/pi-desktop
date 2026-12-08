@@ -74,7 +74,9 @@ pub struct AppConfig {
     pub cached_session_summaries: HashMap<String, Vec<SessionSummary>>,
     #[serde(default)]
     pub accounts: crate::accounts::AccountsConfig,
+    #[serde(default)]
     pub chat_marks: HashMap<String, ChatMarks>,
+    #[serde(default)]
     pub connectors: Vec<crate::connectors::ConnectorRecord>,
 }
 
