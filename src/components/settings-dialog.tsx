@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { ConnectorsSettings } from "@/components/connectors-settings";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -195,6 +196,8 @@ export function SettingsDialog() {
               </Button>
             </section>
           )}
+
+          <ConnectorsSettings />
 
           <section className="settings-section">
             <div className="settings-heading">

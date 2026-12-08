@@ -111,6 +111,14 @@ impl ConfigStore {
         }
     }
 
+    /// Directory that holds `config.json` and other app-owned runtime files.
+    pub fn directory(&self) -> PathBuf {
+        self.path
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
+    }
+
     pub fn startup_warning(&self) -> Option<String> {
         self.startup_warning.clone()
     }

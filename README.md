@@ -71,6 +71,19 @@ There is no embedded Node backend and no second conversation database.
 - Quiesce only settled runtimes during mutations and restore exactly the previously running set,
   including after failure or cancellation. No package checks or updates run in the background.
 
+### Connectors (MCP servers)
+
+- Add, edit, enable or disable, and remove Model Context Protocol servers in Settings → Connectors:
+  a command with arguments and environment variables (stdio), or a streamable HTTP URL with headers.
+- Paste an existing `mcpServers` document from Claude Desktop, Cursor, or Claude Code, or a VS Code
+  `servers` document, to import every entry at once. Re-importing a name updates that connector.
+- Every environment and header value is stored in Windows Credential Manager, never in the app
+  configuration or on disk.
+- See each server's live state, error, and tool list for the active project. The agent calls the
+  tools as `mcp__<server>__<tool>`, the same names Pi's own MCP support uses.
+- Changes reload only settled Pi processes, like package changes; busy projects keep working and
+  pick up the change after Reload or their next start.
+
 ### Models, credentials, and settings
 
 - Select any model reported by Pi and change the active thinking level.
@@ -231,12 +244,14 @@ Rust ProjectManager
   |-- Windows Credential Manager
   |-- Windows Job Object cleanup
   |-- serialized Pi package commands and bounded progress
+  |-- MCP connector settings, secrets, and launch manifest
   |
   |  stdin/stdout JSONL RPC
   v
 Pi CLI process (one selected chat plus at most three working background chats per project)
   |-- models and providers
   |-- tools and extensions
+  |     `-- bundled connectors extension -> MCP server processes (same Job Object)
   |-- queues and compaction
   `-- Pi-owned JSONL sessions
 ```
@@ -261,6 +276,8 @@ src-tauri/
   src/commands.rs          Public Tauri command handlers
   src/manager.rs           Pi processes, RPC, batching, recovery, idle reaper
   src/packages.rs          Pi-owned package listing, mutation, cancellation, and restart handling
+  src/connectors.rs        MCP connector validation, import, secrets, and launch manifest
+  pi-extension/            Bundled Pi extension that connects MCP servers inside Pi
   src/projection.rs        Bounded generic tool, custom-message, and extension projections
   src/sessions.rs          Session discovery, indexing, and paging
   src/config.rs            Atomic non-secret application configuration
@@ -290,6 +307,40 @@ Simple API keys are stored as generic credentials under the `Pi Desktop` service
 Credential Manager and injected into child-process environment variables. Pi Desktop never writes
 or replaces `~/.pi/agent/auth.json`. If Pi already has credentials for a provider, Pi's own
 credential source takes precedence.
+
+### MCP connectors
+
+Pi 0.80 has no built-in MCP support, so Pi Desktop bundles a small, dependency-free Pi extension
+(`src-tauri/pi-extension/mcp-connectors.ts`). While at least one connector is enabled, Pi Desktop
+writes the extension and a secret-free manifest next to its configuration and starts Pi with
+`--extension <path>`. With no enabled connectors, Pi starts exactly as before.
+
+- The manifest uses the common `mcpServers` shape. Environment and header values appear only as
+  `${PI_DESKTOP_MCP_SECRET_n}` placeholders. Pi Desktop reads the values from Credential Manager
+  (service `Pi Desktop MCP`) and passes them to the Pi process environment. On Pi 0.80 the
+  extension removes them from that environment when it loads, so they do not reach the agent's
+  shell or other tools.
+- Stdio servers are started by Pi, so they stay inside the Pi Job Object and close with it. They
+  inherit only a minimal environment (`PATH`, `TEMP`, `USERPROFILE`, and similar) plus their own
+  configured variables, as the MCP SDK does, not provider keys. `npx`, `uvx`, and other `.cmd`
+  shims are resolved like Windows does.
+- Streamable HTTP servers get their configured headers. Headers require an `https://` URL unless
+  the server is on loopback. The legacy SSE transport and MCP OAuth are not supported; use a token
+  header instead.
+- Tool results are bounded to 50 KB of text, with the middle removed and the full text saved to a
+  temporary file. Images are bounded in count and size, and protocol records over 8 MB are dropped.
+  Server stderr and errors shown in Settings are bounded and secret values are redacted.
+- Connections survive session switches within one Pi process. The first prompt waits up to 10
+  seconds for servers that are still connecting.
+- Pi 0.99 and newer include MCP support. There the extension hands each connector to Pi with
+  `pi.registerMcpServer()` instead of connecting it, and Pi's `exposure` setting applies.
+
+The extension uses its own tool names and status keys, so it can run beside MCP extensions such as
+`pi-mcp-adapter`, which read their own configuration files.
+
+To try it, add a connector with command `node` and the argument
+`<repo>/src-tauri/pi-extension/fixtures/echo-server.mjs`, then ask the agent to call
+`mcp__<name>__echo`.
 
 ## Extension compatibility
 

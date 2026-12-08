@@ -4,6 +4,9 @@ import type {
   AppEvent,
   AppSettings,
   BootstrapState,
+  ConnectorChangeResult,
+  ConnectorInput,
+  ConnectorRecord,
   PackageCatalogPage,
   PackageCatalogQuery,
   PackageOperationRequest,
@@ -128,4 +131,14 @@ export const desktop = {
   getSettings: () => call<AppSettings>("get_settings"),
   updateSettings: (patch: Partial<AppSettings>) => call<AppSettings>("update_settings", { patch }),
   openPiLogin: () => call<void>("open_pi_login"),
+  listConnectors: () => call<ConnectorRecord[]>("list_connectors"),
+  saveConnector: (input: ConnectorInput) =>
+    call<ConnectorChangeResult>("save_connector", { input }),
+  deleteConnector: (connectorId: string) =>
+    call<ConnectorChangeResult>("delete_connector", { connectorId }),
+  setConnectorEnabled: (connectorId: string, enabled: boolean) =>
+    call<ConnectorChangeResult>("set_connector_enabled", { connectorId, enabled }),
+  importConnectors: (document: string) =>
+    call<ConnectorChangeResult>("import_connectors", { document }),
+  reloadConnectors: () => call<ConnectorChangeResult>("reload_connectors"),
 };

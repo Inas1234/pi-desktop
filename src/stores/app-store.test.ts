@@ -651,6 +651,38 @@ describe("Pi event reducer", () => {
     });
   });
 
+  it("keeps connector status out of the footer status and clears it on request", () => {
+    let current = emptyState();
+    const statusText = JSON.stringify({
+      version: 1,
+      mode: "client",
+      servers: [{ name: "files", state: "connected", toolCount: 1, tools: [{ name: "t" }] }],
+      warnings: [],
+    });
+    for (const [index, text] of [statusText, undefined].entries()) {
+      current = reduceEvent(current, {
+        seq: index + 1,
+        projectId: "project",
+        type: "pi_event",
+        event: {
+          type: "extension_ui_request",
+          id: `connectors-${index}`,
+          method: "setStatus",
+          statusKey: "pi-desktop.connectors",
+          statusText: text,
+        },
+      });
+      if (index === 0) {
+        expect(current.runtimes.project.connectors?.servers[0]).toMatchObject({
+          name: "files",
+          state: "connected",
+        });
+        expect(current.runtimes.project.status).toEqual({});
+      }
+    }
+    expect(current.runtimes.project.connectors).toBeNull();
+  });
+
   it("queues extension dialogs and notifications while retaining widget placement and title", () => {
     let current = emptyState();
     const events = [

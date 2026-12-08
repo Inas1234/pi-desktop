@@ -24,6 +24,7 @@ use uuid::Uuid;
 
 use crate::{
     config::ConfigStore,
+    connectors,
     credentials::CredentialStore,
     diagnostics::{command_for, diagnose, resolve_pi},
     error::{AppError, AppResult},
@@ -371,6 +372,24 @@ impl ProjectManager {
         }
         for (name, secret) in self.credentials.environment() {
             base.env(name, secret.as_str());
+        }
+        match connectors::prepare_launch(&self.config) {
+            Ok(Some(plan)) => {
+                base.arg("--extension")
+                    .arg(&plan.extension_path)
+                    .env(connectors::MANIFEST_ENV, &plan.manifest_path);
+                for (name, secret) in &plan.environment {
+                    base.env(name, secret.as_str());
+                }
+            }
+            Ok(None) => {}
+            Err(error) => self.emit(
+                project_id,
+                None,
+                AppEventKind::ProtocolWarning {
+                    message: format!("MCP connectors were not loaded: {error}"),
+                },
+            ),
         }
 
         let mut command = Command::from(base);
