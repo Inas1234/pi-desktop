@@ -93,7 +93,23 @@ export function QuickEntry() {
           />
           New chat
         </label>
-        <span>{error ?? "Enter sends · Ctrl+Enter new chat · Esc closes"}</span>
+        {error ? (
+          <span className="quick-entry-error" role="alert">
+            <span aria-hidden>!</span> {error}
+          </span>
+        ) : (
+          <span className="quick-entry-keys">
+            <span>
+              <kbd>Enter</kbd> send
+            </span>
+            <span>
+              <kbd>Ctrl+Enter</kbd> new chat
+            </span>
+            <span>
+              <kbd>Esc</kbd> close
+            </span>
+          </span>
+        )}
       </div>
     </div>
   );

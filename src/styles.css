@@ -3017,15 +3017,29 @@ textarea {
 /* ==========================================================================
    Quality-of-life pack: message actions, mentions, drop target, chat marks,
    message search, shortcuts overlay, project instructions, quick entry.
+
+   Conventions used throughout this section:
+   - Text uses --fg or --muted. --faint is below 4.5:1 on every surface, so it
+     is kept for decorative glyphs only.
+   - --muted drops to 4.37:1 on --hover in the light theme, so secondary text
+     lifts to --fg wherever a row takes the hover background.
+   - Keyboard focus is a 1px --ring outline, inset on rows and offset on solid
+     buttons. Fields that drop their own outline show it on the wrapper border.
+   - Motion is limited to short colour and opacity transitions. The global
+     reduced-motion rule above already collapses them.
    ========================================================================== */
+
+/* Message actions ---------------------------------------------------------- */
 
 .message-actions {
   display: flex;
   min-height: 24px;
   align-items: center;
   gap: 2px;
-  margin-top: 2px;
+  /* Pull the first icon back so its glyph, not its hit area, sits on the text edge. */
+  margin: 2px 0 0 -5px;
   opacity: 0;
+  transition: opacity 120ms ease-out;
 }
 .conversation-row:hover .message-actions,
 .message-actions:focus-within {
@@ -3034,10 +3048,17 @@ textarea {
 .message-actions button {
   width: 24px;
   height: 22px;
+  border-radius: 2px;
   color: var(--muted);
 }
 .message-actions button:hover:not(:disabled) {
   color: var(--fg);
+}
+.message-actions button:active:not(:disabled) {
+  background: var(--border);
+}
+.message-actions button[data-copied="true"] {
+  color: var(--success);
 }
 @media (hover: none) {
   .message-actions {
@@ -3050,43 +3071,67 @@ textarea {
   border: 1px solid var(--border);
   border-radius: 3px;
   background: var(--surface);
+  transition: border-color 120ms ease-out;
 }
-.message-edit:focus-within {
+.message-edit:has(textarea:focus) {
   border-color: var(--ring);
 }
 .message-edit textarea {
   display: block;
   width: 100%;
   min-height: 52px;
+  max-height: 240px;
   resize: vertical;
   border: 0;
   outline: 0;
-  padding: 9px 11px;
+  padding: 8px 12px;
   color: var(--fg);
   background: transparent;
   font-size: 12px;
-  line-height: 1.6;
+  line-height: 1.7;
 }
 .message-edit-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: 6px;
   border-top: 1px solid var(--border);
-  padding: 5px 6px 5px 11px;
+  padding: 6px 6px 6px 12px;
 }
 .message-edit-actions small {
-  margin-right: auto;
+  min-width: 0;
+  flex: 1 1 180px;
   color: var(--muted);
-  font-size: 8px;
+  font-size: 9px;
+  line-height: 1.5;
 }
 
-.mention-suggestions strong {
-  display: inline-flex;
+/* Composer: @mention list and drop target ---------------------------------- */
+
+.mention-suggestions button {
   align-items: center;
-  gap: 5px;
+}
+.mention-suggestions strong {
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mention-suggestions strong svg {
+  display: inline-block;
+  margin-right: 2px;
+  color: var(--muted);
+  vertical-align: -2px;
 }
 .mention-suggestions span {
   color: var(--muted);
+}
+.mention-suggestions button:hover span,
+.mention-suggestions button[data-active="true"] span,
+.mention-suggestions button:hover svg,
+.mention-suggestions button[data-active="true"] svg {
+  color: var(--fg);
 }
 
 .composer[data-dragging="true"] {
@@ -3094,31 +3139,61 @@ textarea {
   border-color: var(--info);
 }
 .composer-drop-hint {
-  border-bottom: 1px dashed var(--border);
-  padding: 7px 11px;
+  border-bottom: 1px dashed color-mix(in srgb, var(--info) 45%, var(--border));
+  padding: 8px 12px;
   color: var(--info);
   font-size: 10px;
+  line-height: 1.5;
 }
+
+/* Sidebar: chat marks, rename, archived toggle ----------------------------- */
 
 .session-pin {
   flex: none;
   color: var(--muted);
 }
+.session-row[data-active="true"] .session-pin,
+.session-row:hover .session-pin {
+  color: var(--fg);
+}
 .session-row[data-archived="true"] strong {
   color: var(--muted);
+}
+.session-row[data-archived="true"]:hover strong {
+  color: var(--fg);
 }
 .session-rename {
   min-width: 0;
   height: 24px;
   flex: 1;
+  /* 12px + border + 5px keeps the title on the same column it had as a row. */
+  margin: 0 2px 0 12px;
   border: 1px solid var(--ring);
   border-radius: 2px;
   outline: 0;
-  padding: 0 6px;
+  padding: 0 5px;
   color: var(--fg);
   background: var(--surface);
-  font-size: 10px;
+  font-size: 9px;
 }
+.session-rename::selection {
+  background: color-mix(in srgb, var(--info) 28%, transparent);
+}
+.session-archived-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding-left: 5px;
+}
+.session-archived-toggle:hover .session-prefix {
+  color: var(--fg);
+}
+.session-archived-toggle:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+  color: var(--fg);
+}
+
 .menu-separator {
   height: 1px;
   margin: 4px 2px;
@@ -3127,119 +3202,196 @@ textarea {
 .menu-item.danger-text {
   color: var(--error);
 }
-
-.session-search {
-  margin: 0 8px 8px;
-  border: 1px solid var(--border);
-  border-radius: 3px;
-  background: var(--surface);
+.menu-item.danger-text[data-highlighted] {
+  background: color-mix(in srgb, var(--error) 10%, var(--surface));
 }
-.session-search header {
+
+/* Sidebar: message search --------------------------------------------------
+   Classed message-search: an older, unused .session-search rule earlier in
+   this file pins a 28px height on that name. */
+
+.message-search {
   display: flex;
+  max-height: 55%;
+  min-height: 0;
+  flex: 0 1 auto;
+  flex-direction: column;
+  overflow-y: auto;
+  margin: 2px 0 6px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+.message-search header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
-  border-bottom: 1px solid var(--border);
-  padding: 6px 6px 6px 9px;
+  padding: 6px 6px 6px 12px;
   color: var(--muted);
+  background: var(--surface);
   font-size: 9px;
+  line-height: 1.4;
 }
-.session-search header span {
+.message-search header span {
   min-width: 0;
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.session-search header strong {
+.message-search header strong {
   color: var(--fg);
+  font-weight: 600;
 }
-.session-search header button {
+.message-search-close {
   display: grid;
-  width: 20px;
-  height: 20px;
+  width: 22px;
+  height: 22px;
+  flex: none;
   place-items: center;
   border: 0;
   border-radius: 2px;
+  padding: 0;
   color: var(--muted);
   background: transparent;
 }
-.session-search header button:hover {
+.message-search-close:hover {
+  color: var(--fg);
   background: var(--hover);
 }
-.session-search-hit {
+.message-search-close:active {
+  background: var(--border);
+}
+.message-search-close:focus-visible,
+.message-search-hit:focus-visible,
+.message-search .session-more-results:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.message-search-hit {
   display: flex;
   width: 100%;
+  flex: none;
   flex-direction: column;
   gap: 2px;
   border: 0;
-  border-bottom: 1px solid var(--border);
-  padding: 7px 9px;
+  padding: 6px 12px;
+  color: var(--fg);
   background: transparent;
   text-align: left;
 }
-.session-search-hit:hover {
+.message-search-hit:hover,
+.message-search-hit:focus-visible {
   background: var(--hover);
 }
-.session-search-hit strong,
-.session-search-hit span {
+.message-search-hit:active {
+  background: var(--border);
+}
+.message-search-hit strong {
   overflow: hidden;
+  font-size: 9px;
+  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.session-search-hit strong {
-  font-size: 9px;
-  font-weight: 600;
-}
-.session-search-hit span {
+.message-search-hit span {
+  display: -webkit-box;
+  overflow: hidden;
   color: var(--muted);
   font-size: 9px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
-.session-search-hit small {
-  color: var(--faint);
-  font-size: 7px;
+.message-search-hit small {
+  color: var(--muted);
+  font-size: 8px;
+  font-variant-numeric: tabular-nums;
 }
-.session-search-empty {
+.message-search-hit:hover span,
+.message-search-hit:hover small,
+.message-search-hit:focus-visible span,
+.message-search-hit:focus-visible small {
+  color: var(--fg);
+}
+.message-search-empty {
   margin: 0;
-  padding: 9px;
+  padding: 4px 12px 10px;
   color: var(--muted);
   font-size: 9px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.message-search-empty[data-tone="error"] {
+  color: var(--error);
+}
+.message-search .sidebar-loading {
+  flex: none;
+  gap: 6px;
+  padding: 6px 12px 10px;
+  font-size: 9px;
+}
+.message-search .session-more-results {
+  flex: none;
+  padding: 6px 12px;
 }
 
+/* Keyboard shortcuts overlay ----------------------------------------------- */
+
 .shortcut-dialog {
-  width: min(560px, calc(100vw - 32px));
+  display: flex;
+  width: min(580px, calc(100vw - 32px));
+  flex-direction: column;
 }
 .shortcut-groups {
   display: grid;
+  min-height: 0;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 18px;
-  margin-top: 12px;
+  gap: 16px 24px;
+  overflow-y: auto;
+  margin-top: 16px;
 }
 .shortcut-groups h3 {
-  margin: 0 0 8px;
+  margin: 0 0 6px;
   font-size: 9px;
   font-weight: 650;
 }
 .shortcut-groups dl {
   margin: 0;
 }
+/* The markup is keys then meaning; the eye wants the meaning first. */
 .shortcut-groups dl > div {
   display: flex;
-  min-height: 26px;
+  min-height: 28px;
+  flex-direction: row-reverse;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   border-top: 1px solid var(--border);
+  padding: 4px 0;
 }
 .shortcut-groups dt {
+  display: flex;
   flex: none;
+  align-items: center;
   color: var(--muted);
+  font-size: 9px;
+  white-space: nowrap;
 }
 .shortcut-groups dd {
+  min-width: 0;
   margin: 0;
   font-size: 10px;
-  text-align: right;
+  line-height: 1.4;
 }
-.shortcut-groups kbd {
+.shortcut-groups kbd,
+.quick-entry-keys kbd {
+  display: inline-block;
+  min-width: 18px;
   border: 1px solid var(--border);
   border-radius: 2px;
   padding: 1px 4px;
@@ -3247,7 +3399,17 @@ textarea {
   background: var(--subtle);
   font: inherit;
   font-size: 9px;
+  line-height: 1.4;
+  text-align: center;
 }
+.shortcut-groups dt span + span kbd {
+  margin-left: 2px;
+}
+.shortcut-groups dt span:not(:last-child) kbd {
+  margin-right: 2px;
+}
+
+/* Desktop settings: quick-entry hotkey ------------------------------------- */
 
 .shortcut-input {
   display: flex;
@@ -3256,18 +3418,28 @@ textarea {
   gap: 6px;
 }
 .shortcut-input input {
-  width: 150px;
-  height: 30px;
+  width: 132px;
+  height: 28px;
   border: 1px solid var(--border);
   border-radius: 3px;
   outline: 0;
   padding: 0 8px;
   color: var(--fg);
   background: var(--surface);
+  font-size: 10px;
+  transition: border-color 120ms ease-out;
+}
+.shortcut-input input:hover {
+  border-color: color-mix(in srgb, var(--fg) 32%, var(--border));
 }
 .shortcut-input input:focus {
   border-color: var(--ring);
 }
+.shortcut-input input::placeholder {
+  color: var(--muted);
+}
+
+/* Project instructions dialog ---------------------------------------------- */
 
 .context-dialog {
   display: flex;
@@ -3280,31 +3452,55 @@ textarea {
   min-height: 0;
   flex: 1;
   gap: 12px;
-  margin-top: 12px;
+  margin-top: 16px;
 }
 .context-files {
   display: flex;
-  width: 210px;
+  width: 208px;
   flex: none;
   flex-direction: column;
   gap: 2px;
   overflow-y: auto;
 }
+.context-files:empty::after {
+  padding: 8px;
+  color: var(--muted);
+  content: "No context files for this project yet.";
+  font-size: 9px;
+  line-height: 1.5;
+}
 .context-files button {
   display: flex;
+  flex: none;
   align-items: flex-start;
-  gap: 7px;
-  border: 0;
-  border-radius: 2px;
-  padding: 7px;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 6px 8px;
   color: var(--muted);
   background: transparent;
   text-align: left;
 }
-.context-files button:hover,
-.context-files button[data-active="true"] {
+.context-files button svg {
+  flex: none;
+  margin-top: 1px;
+}
+.context-files button:hover {
   color: var(--fg);
   background: var(--hover);
+}
+.context-files button:active {
+  background: var(--border);
+}
+/* Same selected treatment as the active project row in the sidebar. */
+.context-files button[data-active="true"] {
+  border-color: var(--border);
+  color: var(--fg);
+  background: var(--subtle);
+}
+.context-files button:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
 }
 .context-files span {
   min-width: 0;
@@ -3318,20 +3514,29 @@ textarea {
 }
 .context-files strong {
   font-size: 10px;
+  font-weight: 600;
 }
 .context-files small {
-  color: var(--faint);
+  margin-top: 2px;
+  color: var(--muted);
   font-size: 8px;
+}
+.context-files button:hover small {
+  color: var(--fg);
 }
 .context-editor {
   display: flex;
   min-width: 0;
+  min-height: 0;
   flex: 1;
   flex-direction: column;
+  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 3px;
+  background: var(--canvas);
+  transition: border-color 120ms ease-out;
 }
-.context-editor:focus-within {
+.context-editor:has(textarea:focus) {
   border-color: var(--ring);
 }
 .context-editor textarea {
@@ -3340,11 +3545,18 @@ textarea {
   resize: none;
   border: 0;
   outline: 0;
-  padding: 11px;
+  padding: 12px;
   color: var(--fg);
-  background: var(--surface);
+  background: transparent;
   font-size: 11px;
   line-height: 1.6;
+  tab-size: 2;
+}
+.context-editor textarea::placeholder {
+  color: var(--muted);
+}
+.context-editor textarea:disabled {
+  color: var(--muted);
 }
 .context-loading {
   display: flex;
@@ -3353,66 +3565,82 @@ textarea {
   justify-content: center;
   gap: 6px;
   color: var(--muted);
+  font-size: 10px;
 }
 .context-actions {
   display: flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   border-top: 1px solid var(--border);
-  padding: 6px;
+  padding: 6px 6px 6px 12px;
+  background: var(--surface);
 }
 .context-actions small {
   min-width: 0;
-  margin-right: auto;
+  flex: 1;
   overflow: hidden;
   color: var(--muted);
-  font-size: 8px;
+  font-size: 9px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 @media (max-width: 720px) {
   .context-layout {
     flex-direction: column;
+    gap: 8px;
   }
   .context-files {
     width: auto;
-    max-height: 120px;
+    max-height: 112px;
+  }
+  .context-actions {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .context-actions small {
+    flex-basis: 100%;
   }
 }
+
+/* Notice toast ------------------------------------------------------------- */
 
 .app-toast.info {
   border-color: color-mix(in srgb, var(--info) 45%, var(--border));
 }
+.app-toast.info svg {
+  flex: none;
+  color: var(--info);
+}
+
+/* Quick entry window (640 x 148, undecorated) ------------------------------- */
 
 .quick-entry-window,
 .quick-entry-window body {
   background: var(--canvas);
 }
+/* The window is the field: one frame, the prompt above a hairline, keys below. */
 .quick-entry {
   display: flex;
   height: 100%;
   flex-direction: column;
-  justify-content: center;
-  gap: 6px;
-  border: 1px solid var(--border);
-  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--fg) 32%, var(--border));
+  background: var(--canvas);
 }
 .quick-entry-box {
   display: flex;
-  align-items: flex-start;
+  min-height: 0;
+  flex: 1;
+  align-items: stretch;
   gap: 8px;
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  padding: 8px 8px 8px 10px;
-  background: var(--surface);
-}
-.quick-entry-box:focus-within {
-  border-color: var(--ring);
+  padding: 12px 10px 10px 14px;
 }
 .quick-entry-prompt {
-  padding-top: 2px;
+  flex: none;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
+  line-height: 1.6;
+  user-select: none;
 }
 .quick-entry textarea {
   min-width: 0;
@@ -3420,35 +3648,103 @@ textarea {
   resize: none;
   border: 0;
   outline: 0;
+  padding: 0;
   color: var(--fg);
   background: transparent;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 1.6;
+}
+.quick-entry textarea::placeholder {
+  color: var(--muted);
 }
 .quick-entry-send {
   display: grid;
   width: 28px;
   height: 28px;
   flex: none;
+  align-self: flex-end;
   place-items: center;
   border: 0;
   border-radius: 3px;
+  padding: 0;
   color: var(--canvas);
   background: var(--fg);
+  transition: opacity 120ms ease-out;
+}
+.quick-entry-send:hover:not(:disabled) {
+  opacity: 0.85;
+}
+.quick-entry-send:active:not(:disabled) {
+  opacity: 0.7;
+}
+.quick-entry-send:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 2px;
 }
 .quick-entry-send:disabled {
-  opacity: 0.35;
+  color: var(--muted);
+  background: var(--hover);
 }
 .quick-entry-footer {
   display: flex;
+  min-height: 30px;
+  flex: none;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 12px;
+  border-top: 1px solid var(--border);
+  padding: 0 10px 0 14px;
   color: var(--muted);
+  background: var(--surface);
   font-size: 9px;
 }
 .quick-entry-footer label {
   display: inline-flex;
+  flex: none;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  color: var(--fg);
+}
+/* A square that fills when on, the same language as the settings switch. */
+.quick-entry-footer input[type="checkbox"] {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  margin: 0;
+  appearance: none;
+  border: 1px solid var(--muted);
+  border-radius: 2px;
+  padding: 2px;
+  background: transparent;
+  background-clip: content-box;
+  transition: background-color 120ms ease-out;
+}
+.quick-entry-footer label:hover input[type="checkbox"] {
+  border-color: var(--fg);
+}
+.quick-entry-footer input[type="checkbox"]:checked {
+  border-color: var(--fg);
+  background-color: var(--fg);
+}
+.quick-entry-footer input[type="checkbox"]:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 2px;
+}
+.quick-entry-keys {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 12px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.quick-entry-keys kbd {
+  margin-right: 3px;
+}
+.quick-entry-error {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--error);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

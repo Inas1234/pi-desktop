@@ -105,6 +105,7 @@ export function SessionRow({
           </span>
           <strong>{title}</strong>
           {pinned && <Pin className="session-pin" size={10} aria-label="Pinned" />}
+          {archived && <Archive className="session-pin" size={10} aria-label="Archived" />}
           <time>{relativeTime(session.updatedAt)}</time>
         </button>
       )}

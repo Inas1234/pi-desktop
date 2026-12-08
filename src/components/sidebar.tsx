@@ -379,7 +379,8 @@ export function Sidebar() {
                     {organized.archivedCount > 0 && !query.trim() && (
                       <button
                         type="button"
-                        className="session-more-results"
+                        className="session-more-results session-archived-toggle"
+                        aria-expanded={Boolean(showArchived[project.id])}
                         onClick={() =>
                           setShowArchived((current) => ({
                             ...current,
@@ -387,6 +388,9 @@ export function Sidebar() {
                           }))
                         }
                       >
+                        <span className="session-prefix" aria-hidden>
+                          {showArchived[project.id] ? "-" : "+"}
+                        </span>
                         {showArchived[project.id]
                           ? "Hide archived"
                           : `Show archived (${organized.archivedCount})`}

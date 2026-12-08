@@ -90,6 +90,7 @@ export function MessageActions({ projectId, message, isLastAssistant, idle }: Me
         aria-label="Copy message"
         title="Copy message"
         disabled={!message.text}
+        data-copied={copied}
         onClick={() => void copy()}
       >
         {copied ? <Check size={13} /> : <Copy size={13} />}

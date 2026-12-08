@@ -129,10 +129,11 @@ export function ContextFilesDialog({ project }: { project: ProjectRecord }) {
                 type="button"
                 key={file.path}
                 data-active={file.path === selected}
+                aria-current={file.path === selected ? "true" : undefined}
                 title={file.path}
                 onClick={() => choose(file.path)}
               >
-                <FileText size={13} />
+                <FileText size={13} aria-hidden />
                 <span>
                   <strong>{file.label}</strong>
                   <small>

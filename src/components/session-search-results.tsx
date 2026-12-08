@@ -47,23 +47,32 @@ export function SessionSearchResults({
   }, [projectId, query]);
 
   return (
-    <section className="session-search" aria-label="Message search results">
+    <section className="message-search" aria-label="Message search results">
       <header>
         <span>
           Messages matching <strong>“{query}”</strong> in {projectName}
         </span>
-        <button type="button" aria-label="Close message search" onClick={onClose}>
-          <X size={12} />
+        <button
+          type="button"
+          className="message-search-close"
+          aria-label="Close message search"
+          onClick={onClose}
+        >
+          <X size={12} aria-hidden />
         </button>
       </header>
-      {error && <p className="session-search-empty">{error}</p>}
+      {error && (
+        <p className="message-search-empty" data-tone="error" role="alert">
+          <span aria-hidden>!</span> {error}
+        </p>
+      )}
       {!loading && !error && hits.length === 0 && cursor === null && (
-        <p className="session-search-empty">No messages match.</p>
+        <p className="message-search-empty">No messages match.</p>
       )}
       {hits.map((hit) => (
         <button
           type="button"
-          className="session-search-hit"
+          className="message-search-hit"
           key={hit.path}
           onClick={() => void appStore.openSession(projectId, hit.path)}
         >

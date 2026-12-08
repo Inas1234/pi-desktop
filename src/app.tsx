@@ -1,7 +1,7 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { AlertTriangle, FolderOpen, LoaderCircle, RefreshCw, Settings } from "lucide-react";
+import { AlertTriangle, FolderOpen, Info, LoaderCircle, RefreshCw, Settings } from "lucide-react";
 import { LazyMotion, MotionConfig } from "motion/react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
@@ -229,6 +229,7 @@ export default function App() {
           )}
           {snapshot.notice && (
             <button type="button" className="app-toast info" onClick={() => appStore.clearNotice()}>
+              <Info size={14} aria-hidden />
               <span>{snapshot.notice}</span>
               <small>Dismiss</small>
             </button>
