@@ -21,7 +21,7 @@ use uuid::Uuid;
 use crate::{
     catalog::PackageCatalog,
     config::ConfigStore,
-    diagnostics::{command_for, resolve_pi},
+    diagnostics::command_for,
     error::{AppError, AppResult},
     manager::ProjectManager,
     models::{
@@ -225,8 +225,7 @@ impl PiPackageManager {
                 "Trust this project before configuring project-local resources".into(),
             ));
         }
-        let pi = resolve_pi(self.config.settings().pi_path)
-            .ok_or_else(|| AppError::Message("Pi is not installed".into()))?;
+        let pi = crate::diagnostics::require_pi(self.config.settings().pi_path)?;
         let args = config_args(scope, project.trusted);
 
         #[cfg(windows)]
@@ -273,8 +272,7 @@ impl PiPackageManager {
         progress: Option<(String, Channel<PackageProgress>)>,
         cancellation: Option<mpsc::Receiver<()>>,
     ) -> AppResult<ProcessOutput> {
-        let pi = resolve_pi(self.config.settings().pi_path)
-            .ok_or_else(|| AppError::Message("Pi is not installed".into()))?;
+        let pi = crate::diagnostics::require_pi(self.config.settings().pi_path)?;
         let mut base = command_for(&pi);
         base.current_dir(&project.path)
             .args(args)

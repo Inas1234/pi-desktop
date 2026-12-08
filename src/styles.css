@@ -3308,3 +3308,414 @@ textarea {
     transition-delay: 0s !important;
   }
 }
+
+/* ==========================================================================
+   Accounts: composer label, picker switcher, Settings → Accounts
+   ========================================================================== */
+
+/* The shared semantic tokens sit just under 4.5:1 on the light surfaces at 8px,
+   so account text mixes them toward --fg. Borders keep the raw tokens. */
+.account-model-label,
+.account-switcher,
+.accounts-settings,
+.picker-scope-toggle {
+  --account-ok: color-mix(in srgb, var(--success) 75%, var(--fg));
+  --account-warn: color-mix(in srgb, var(--warning) 75%, var(--fg));
+  --account-danger: color-mix(in srgb, var(--error) 75%, var(--fg));
+  --account-dim: color-mix(in srgb, var(--muted) 80%, var(--fg));
+  --account-warn-line: color-mix(in srgb, var(--warning) 45%, var(--border));
+}
+
+/* Composer: account/model, read like a path. */
+.text-control:has(.account-model-label) {
+  max-width: 260px;
+}
+.account-model-label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.text-control .account-model-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-model-label > svg {
+  flex: none;
+}
+.account-model-account {
+  flex: 0 1 auto;
+  max-width: 110px;
+  color: var(--fg);
+}
+.account-model-name {
+  flex: 0 1 auto;
+  min-width: 0;
+}
+.account-model-account ~ .account-model-name::before {
+  content: "/";
+  margin-right: 4px;
+  color: var(--muted);
+}
+.account-model-account[data-attention="true"] {
+  color: var(--account-warn);
+}
+.account-model-account[data-attention="true"]::before {
+  content: "! ";
+  font-weight: 650;
+}
+
+/* Model picker: one line per account, current one marked on the left. */
+.account-switcher {
+  margin-top: 10px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+.account-switcher h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0 0 4px 8px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.account-manage {
+  display: inline-flex;
+  height: 20px;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 2px;
+  padding: 0 6px;
+  color: var(--account-dim);
+  background: transparent;
+  font-size: 8px;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.account-manage:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.account-manage:active,
+.account-row:active:not(:disabled, [data-active="true"]),
+.picker-scope-toggle:active {
+  background: var(--border);
+}
+.account-switcher-list {
+  display: grid;
+  max-height: 131px;
+  overflow-y: auto;
+  gap: 1px;
+}
+.account-row {
+  display: grid;
+  width: 100%;
+  min-height: 32px;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 2px;
+  padding: 4px 8px;
+  color: var(--fg);
+  background: transparent;
+  text-align: left;
+}
+.account-row:hover:not(:disabled),
+.account-row[data-active="true"],
+.account-row[data-pending="true"] {
+  background: var(--hover);
+}
+.account-row:disabled:not([data-active="true"], [data-pending="true"]) {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.account-row:focus-visible,
+.account-manage:focus-visible,
+.picker-scope-toggle:focus-visible,
+.account-kind button:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.account-row-mark {
+  display: grid;
+  width: 12px;
+  height: 12px;
+  place-items: center;
+}
+.account-row-text {
+  display: flex;
+  min-width: 0;
+  align-items: baseline;
+  gap: 8px;
+}
+.account-row-text strong,
+.account-row-text small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-row-text strong {
+  flex: 0 1 auto;
+  max-width: 60%;
+  font-size: 9px;
+  font-weight: 500;
+}
+.account-row[data-active="true"] .account-row-text strong {
+  font-weight: 650;
+}
+.account-row-text small {
+  flex: 1 1 0;
+  color: var(--account-dim);
+  font-size: 8px;
+}
+.account-switcher-note {
+  margin: 6px 8px 0 28px;
+  color: var(--account-dim);
+  font-size: 8px;
+  line-height: 1.5;
+}
+
+/* Status chip, shared by the picker and Settings. The wording carries the state;
+   colour and the warning hairline repeat it. */
+.account-status {
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 1px 5px;
+  color: var(--account-dim);
+  font-size: 8px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+.account-status[data-status="ready"],
+.account-status[data-status="signed_in"] {
+  color: var(--account-ok);
+}
+.account-status[data-status="expired"],
+.account-status[data-status="missing"] {
+  border-color: var(--account-warn-line);
+  color: var(--account-warn);
+}
+
+.picker-scope-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 30px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  padding: 6px 8px;
+  color: var(--account-dim);
+  background: transparent;
+  font-size: 8px;
+  text-align: left;
+}
+.picker-scope-toggle > span {
+  width: 12px;
+  flex: none;
+  text-align: center;
+}
+.picker-scope-toggle:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+
+/* Settings → Accounts */
+.account-settings-row {
+  background: var(--surface);
+}
+.account-settings-row .provider-summary {
+  height: auto;
+  min-height: 44px;
+  padding: 8px 9px;
+}
+.account-settings-row .provider-summary:hover {
+  background: var(--surface);
+}
+.account-settings-row .provider-icon {
+  flex: none;
+  color: var(--muted);
+}
+.account-settings-row[data-default="true"] .provider-icon {
+  border-color: color-mix(in srgb, var(--fg) 55%, var(--border));
+  color: var(--fg);
+}
+.account-settings-row .provider-summary strong {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 6px;
+}
+.account-name,
+.account-settings-row .provider-summary small {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-default-badge {
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--fg) 55%, var(--border));
+  border-radius: 2px;
+  padding: 0 4px;
+  color: var(--fg);
+  font-size: 8px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+.account-attention {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 9px 8px 42px;
+  border: 1px solid var(--account-warn-line);
+  border-radius: 2px;
+  padding: 4px 4px 4px 8px;
+  background: color-mix(in srgb, var(--warning) 7%, var(--surface));
+}
+.account-attention p {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 180px;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 0;
+  color: var(--account-warn);
+  font-size: 9px;
+  line-height: 1.45;
+}
+.account-attention p svg {
+  flex: none;
+  margin-top: 1px;
+}
+.account-inline-editor {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 9px 8px 42px;
+}
+.account-inline-editor label {
+  flex: none;
+  color: var(--account-dim);
+  font-size: 9px;
+}
+.account-inline-editor .field-input {
+  min-width: 0;
+  height: 28px;
+  font-size: 10px;
+  flex: 1 1 160px;
+}
+.account-inline-editor > div {
+  display: flex;
+  gap: 4px;
+}
+/* 32px + the ghost button's 10px inset lines the action labels up with the name. */
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px;
+  padding: 0 7px 7px 32px;
+}
+.account-actions:empty {
+  display: none;
+}
+.account-actions .account-remove {
+  margin-left: auto;
+  color: var(--account-danger);
+}
+.account-actions .account-remove:hover {
+  color: var(--account-danger);
+  background: color-mix(in srgb, var(--error) 10%, transparent);
+}
+
+.account-add-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 12px;
+  background: var(--subtle);
+}
+.account-field {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  color: var(--account-dim);
+  font-size: 9px;
+}
+.account-field .field-input {
+  width: 100%;
+  height: 30px;
+  font-family: inherit;
+  font-size: 10px;
+}
+.account-field option {
+  color: var(--fg);
+  background: var(--surface);
+}
+.account-kind {
+  justify-self: start;
+  min-width: 0;
+  margin: 0;
+}
+.account-kind button {
+  text-transform: none;
+}
+.account-kind button:hover {
+  color: var(--fg);
+}
+.account-form-hint {
+  max-width: 62ch;
+  grid-column: 2;
+  margin: 0;
+  color: var(--account-dim);
+  font-size: 9px;
+  line-height: 1.5;
+}
+.account-form-hint code {
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 0 3px;
+  color: var(--fg);
+  background: var(--surface);
+  font-family: inherit;
+}
+.account-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+@media (max-width: 520px) {
+  .account-attention,
+  .account-inline-editor {
+    margin-left: 9px;
+  }
+  .account-actions {
+    padding-left: 0;
+  }
+  .account-field {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .account-form-hint {
+    grid-column: 1;
+  }
+}

@@ -1,5 +1,7 @@
 #![cfg_attr(not(feature = "desktop"), allow(dead_code))]
 
+mod account_commands;
+mod accounts;
 mod catalog;
 mod commands;
 mod config;
@@ -87,6 +89,14 @@ pub fn run() {
             commands::cancel_pi_package_operation,
             commands::reload_pi_resources,
             commands::open_pi_package_config,
+            account_commands::list_accounts,
+            account_commands::add_account,
+            account_commands::rename_account,
+            account_commands::remove_account,
+            account_commands::set_account_key,
+            account_commands::set_default_account,
+            account_commands::start_account_login,
+            account_commands::set_project_account,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pi Desktop");

@@ -94,6 +94,7 @@ impl ConfigStore {
         for sessions in config.cached_session_summaries.values_mut() {
             *sessions = bounded_session_summaries(std::mem::take(sessions));
         }
+        config.accounts.prune(&project_ids);
 
         Ok(Self {
             path,
@@ -130,6 +131,10 @@ impl ConfigStore {
             .iter()
             .find(|project| project.id == project_id)
             .cloned()
+    }
+
+    pub fn accounts(&self) -> crate::accounts::AccountsConfig {
+        self.config.read().accounts.clone()
     }
 
     pub fn cached_command_catalog(&self, project_id: &str) -> Option<Vec<Value>> {

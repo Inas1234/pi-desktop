@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { AccountsSettings } from "@/components/accounts-settings";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { desktop } from "@/lib/bridge";
+import { runtimeHeadline, runtimeName } from "@/lib/runtime";
 import type { Theme } from "@/lib/types";
 import { appStore, useAppStore } from "@/stores/app-store";
 
@@ -100,9 +102,7 @@ export function SettingsDialog() {
                 {environment?.compatible ? <Check size={14} /> : "!"}
               </span>
               <span>
-                <strong>
-                  {environment?.compatible ? `Pi ${environment.version}` : "Pi needs attention"}
-                </strong>
+                <strong>{runtimeHeadline(environment)}</strong>
                 <small>{environment?.message}</small>
                 <code>{environment?.path ?? "Not found on PATH"}</code>
               </span>
@@ -196,12 +196,15 @@ export function SettingsDialog() {
             </section>
           )}
 
+          <AccountsSettings />
+
           <section className="settings-section">
             <div className="settings-heading">
               <div>
                 <h3>Provider credentials</h3>
                 <p>
-                  Keys are stored in Windows Credential Manager and injected only into Pi processes.
+                  Keys used by the Pi default account. They are stored in Windows Credential Manager
+                  and injected only into Pi processes.
                 </p>
               </div>
               <Button size="sm" variant="ghost" onClick={() => void desktop.openPiLogin()}>
@@ -292,7 +295,7 @@ export function SettingsDialog() {
                 onClick={() => {
                   const diagnostics = [
                     `Pi Desktop ${__APP_VERSION__}`,
-                    `Pi ${environment?.version ?? "not found"}`,
+                    `Runtime: ${runtimeName(environment)} ${environment?.version ?? "not found"}`,
                     `Runtime status: ${environment?.status ?? "unknown"}`,
                     `Compatible: ${environment?.compatible ? "yes" : "no"}`,
                   ].join("\n");

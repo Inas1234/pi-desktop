@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use crate::{
     credentials::pi_agent_dir,
-    diagnostics::resolve_pi,
     error::{AppError, AppResult},
     manager::ProjectManager,
     models::{
@@ -105,6 +104,7 @@ pub async fn remove_project(project_id: String, state: State<'_, AppState>) -> A
         config.projects.retain(|project| project.id != project_id);
         config.cached_command_catalogs.remove(&project_id);
         config.cached_session_summaries.remove(&project_id);
+        config.accounts.project_accounts.remove(&project_id);
         if original == config.projects.len() {
             return Err(AppError::ProjectNotFound);
         }
@@ -316,8 +316,15 @@ pub async fn set_model(
 ) -> AppResult<()> {
     state
         .manager
-        .set_model(&project_id, provider, model_id)
-        .await
+        .set_model(&project_id, provider.clone(), model_id.clone())
+        .await?;
+    crate::account_commands::remember_model(
+        &state.manager.config,
+        &project_id,
+        &provider,
+        &model_id,
+    );
+    Ok(())
 }
 
 #[tauri::command]
@@ -398,8 +405,7 @@ pub fn dismiss_notification(key: String, state: State<'_, AppState>) -> AppResul
 
 #[tauri::command]
 pub fn open_pi_login(state: State<'_, AppState>) -> AppResult<()> {
-    let pi = resolve_pi(state.manager.config.settings().pi_path)
-        .ok_or_else(|| AppError::Message("Pi is not installed".into()))?;
+    let pi = crate::diagnostics::require_pi(state.manager.config.settings().pi_path)?;
     let working_directory = pi_agent_dir();
     #[cfg(windows)]
     {
