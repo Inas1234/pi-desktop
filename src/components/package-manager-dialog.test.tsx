@@ -146,12 +146,10 @@ describe("PackageManagerDialog", () => {
 
     await user.type(screen.getByPlaceholderText(/search packages/i), "agents");
     await user.selectOptions(screen.getByLabelText("Package type"), "extension");
-    await user.selectOptions(screen.getByLabelText("Sort packages"), "recent");
     await user.click(screen.getByRole("button", { name: "Search" }));
     expect(mocks.catalog).toHaveBeenLastCalledWith({
       name: "agents",
       packageType: "extension",
-      sort: "recent",
       page: 1,
     });
 
@@ -159,7 +157,6 @@ describe("PackageManagerDialog", () => {
     expect(mocks.catalog).toHaveBeenLastCalledWith({
       name: "agents",
       packageType: "extension",
-      sort: "recent",
       page: 2,
     });
 

@@ -174,7 +174,6 @@ pub struct PiPackageRecord {
 pub struct PackageCatalogQuery {
     pub name: Option<String>,
     pub package_type: Option<String>,
-    pub sort: Option<String>,
     pub page: Option<usize>,
 }
 

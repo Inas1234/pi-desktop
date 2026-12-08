@@ -236,12 +236,10 @@ export interface PiPackageRecord {
 }
 
 export type PackageCatalogType = "" | "extension" | "skill" | "theme" | "prompt";
-export type PackageCatalogSort = "downloads" | "recent" | "name";
 
 export interface PackageCatalogQuery {
   name?: string | null;
   packageType?: PackageCatalogType | null;
-  sort?: PackageCatalogSort | null;
   page?: number | null;
 }
 

@@ -26,7 +26,6 @@ import { desktop } from "@/lib/bridge";
 import type {
   PackageCatalogPage,
   PackageCatalogQuery,
-  PackageCatalogSort,
   PackageCatalogType,
   PackageOperationRequest,
   PackageProgress,
@@ -41,7 +40,6 @@ const CATALOG_URL = "https://pi.dev/packages";
 const DEFAULT_CATALOG_QUERY: Required<PackageCatalogQuery> = {
   name: "",
   packageType: "",
-  sort: "downloads",
   page: 1,
 };
 
@@ -77,7 +75,6 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
   const [catalogError, setCatalogError] = useState<string | null>(null);
   const [catalogName, setCatalogName] = useState("");
   const [catalogType, setCatalogType] = useState<PackageCatalogType>("");
-  const [catalogSort, setCatalogSort] = useState<PackageCatalogSort>("downloads");
   const [catalogQuery, setCatalogQuery] =
     useState<Required<PackageCatalogQuery>>(DEFAULT_CATALOG_QUERY);
 
@@ -309,7 +306,6 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
                 void loadCatalog({
                   name: catalogName.trim(),
                   packageType: catalogType,
-                  sort: catalogSort,
                   page: 1,
                 });
               }}
@@ -339,18 +335,6 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
                   <option value="theme">Themes</option>
                 </select>
               </label>
-              <label>
-                <span className="sr-only">Sort packages</span>
-                <select
-                  value={catalogSort}
-                  disabled={catalogLoading}
-                  onChange={(event) => setCatalogSort(event.target.value as PackageCatalogSort)}
-                >
-                  <option value="downloads">Most downloaded</option>
-                  <option value="recent">Recently published</option>
-                  <option value="name">A–Z</option>
-                </select>
-              </label>
               <Button type="submit" size="sm" disabled={catalogLoading}>
                 Search
               </Button>
@@ -362,7 +346,7 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
                   ? `${catalog.from.toLocaleString()}–${catalog.to.toLocaleString()} of ${catalog.total.toLocaleString()}`
                   : catalog?.total === 0
                     ? "No matching packages"
-                    : "Official Pi catalog"}
+                    : "Pi packages on npm"}
               </span>
               <Button size="sm" variant="ghost" onClick={() => void openExternal(CATALOG_URL)}>
                 <ExternalLink size={13} /> Open pi.dev

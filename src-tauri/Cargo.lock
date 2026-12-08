@@ -2694,7 +2694,6 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "directories",
- "dom_query",
  "keyring",
  "mime_guess",
  "parking_lot",

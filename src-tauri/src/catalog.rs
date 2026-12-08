@@ -1,18 +1,26 @@
+//! The Pi package catalog.
+//!
+//! Pi's gallery at pi.dev lists npm packages tagged with the `pi-package` keyword (see Pi's
+//! `docs/packages.md`). pi.dev sits behind a browser challenge that rejects non-browser clients,
+//! so the catalog reads the same packages from the public npm registry search API instead.
+
 use std::time::Duration;
 
-use dom_query::Document;
-use reqwest::{Client, header};
+use reqwest::{Client, Url, header};
+use serde_json::Value;
 
 use crate::{
     error::{AppError, AppResult},
     models::{PackageCatalogItem, PackageCatalogPage, PackageCatalogQuery},
 };
 
-const CATALOG_URL: &str = "https://pi.dev/packages";
+const SEARCH_URL: &str = "https://registry.npmjs.org/-/v1/search";
+const CATALOG_KEYWORD: &str = "pi-package";
 const CATALOG_PAGE_SIZE: usize = 50;
 const MAX_CATALOG_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CATALOG_PAGE: usize = 1_000;
 const MAX_QUERY_BYTES: usize = 200;
+const PACKAGE_TYPES: [&str; 4] = ["extension", "skill", "theme", "prompt"];
 
 pub struct PackageCatalog {
     client: Option<Client>,
@@ -24,16 +32,16 @@ impl PackageCatalog {
             .connect_timeout(Duration::from_secs(8))
             .redirect(reqwest::redirect::Policy::custom(|attempt| {
                 if attempt.previous().len() >= 3 {
-                    return attempt.error("too many Pi catalog redirects");
+                    return attempt.error("too many package catalog redirects");
                 }
                 let next = attempt.url();
-                if next.scheme() == "https" && next.host_str() == Some("pi.dev") {
+                if next.scheme() == "https" && next.host_str() == Some("registry.npmjs.org") {
                     attempt.follow()
                 } else {
-                    attempt.error("Pi catalog redirect left the allowed origin")
+                    attempt.error("package catalog redirect left the allowed origin")
                 }
             }))
-            .user_agent("Pi-Desktop/0.1 package-catalog")
+            .user_agent("Pi-Desktop package-catalog")
             .build()
             .ok();
         Self { client }
@@ -44,28 +52,26 @@ impl PackageCatalog {
         let client = self.client.as_ref().ok_or_else(|| {
             AppError::Message("The package catalog HTTP client could not be initialized".into())
         })?;
-        let mut parameters = vec![
-            ("sort", query.sort.clone()),
-            ("page", query.page.to_string()),
-        ];
-        if !query.name.is_empty() {
-            parameters.push(("name", query.name.clone()));
-        }
-        if !query.package_type.is_empty() {
-            parameters.push(("type", query.package_type.clone()));
-        }
+        let url = Url::parse_with_params(
+            SEARCH_URL,
+            [
+                ("text", query.search_text()),
+                ("size", CATALOG_PAGE_SIZE.to_string()),
+                ("from", query.offset().to_string()),
+            ],
+        )
+        .map_err(|_| AppError::Message("The package catalog URL could not be built".into()))?;
 
         let mut response = client
-            .get(CATALOG_URL)
-            .query(&parameters)
-            .header(header::ACCEPT, "text/html")
+            .get(url)
+            .header(header::ACCEPT, "application/json")
             .timeout(Duration::from_secs(20))
             .send()
             .await
             .map_err(|error| catalog_error("could not be reached", &error))?;
         if !response.status().is_success() {
             return Err(AppError::Message(format!(
-                "The Pi package catalog returned HTTP {}. Try again later or open pi.dev/packages.",
+                "The npm registry returned HTTP {} for the Pi package catalog. Try again later.",
                 response.status().as_u16()
             )));
         }
@@ -81,7 +87,7 @@ impl PackageCatalog {
             .headers()
             .get(header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| value.starts_with("text/html"))
+            .is_some_and(|value| value.starts_with("application/json"))
         {
             return Err(AppError::Message(
                 "The Pi package catalog returned an unsupported response format".into(),
@@ -101,18 +107,38 @@ impl PackageCatalog {
             }
             body.extend_from_slice(&chunk);
         }
-        let html = String::from_utf8(body).map_err(|_| {
+        let json = String::from_utf8(body).map_err(|_| {
             AppError::Message("The Pi package catalog returned invalid UTF-8".into())
         })?;
-        parse_catalog_page(&html, query.page)
+        parse_search_page(&json, query.page)
     }
 }
 
 struct ValidatedQuery {
     name: String,
     package_type: String,
-    sort: String,
     page: usize,
+}
+
+impl ValidatedQuery {
+    /// npm search text: the gallery keyword, an optional type keyword, then free-text terms,
+    /// which rank results rather than filter them.
+    fn search_text(&self) -> String {
+        let mut text = format!("keywords:{CATALOG_KEYWORD}");
+        if !self.package_type.is_empty() {
+            text.push_str(" keywords:");
+            text.push_str(&self.package_type);
+        }
+        if !self.name.is_empty() {
+            text.push(' ');
+            text.push_str(&self.name);
+        }
+        text
+    }
+
+    fn offset(&self) -> usize {
+        (self.page - 1).saturating_mul(CATALOG_PAGE_SIZE)
+    }
 }
 
 impl TryFrom<PackageCatalogQuery> for ValidatedQuery {
@@ -127,18 +153,9 @@ impl TryFrom<PackageCatalogQuery> for ValidatedQuery {
             ));
         }
         let package_type = value.package_type.unwrap_or_default();
-        if !matches!(
-            package_type.as_str(),
-            "" | "extension" | "skill" | "theme" | "prompt"
-        ) {
+        if !package_type.is_empty() && !PACKAGE_TYPES.contains(&package_type.as_str()) {
             return Err(AppError::Message(
                 "Unsupported package catalog type filter".into(),
-            ));
-        }
-        let sort = value.sort.unwrap_or_else(|| "downloads".into());
-        if !matches!(sort.as_str(), "downloads" | "recent" | "name") {
-            return Err(AppError::Message(
-                "Unsupported package catalog sort order".into(),
             ));
         }
         let page = value.page.unwrap_or(1);
@@ -150,7 +167,6 @@ impl TryFrom<PackageCatalogQuery> for ValidatedQuery {
         Ok(Self {
             name,
             package_type,
-            sort,
             page,
         })
     }
@@ -169,72 +185,26 @@ fn catalog_error(context: &str, error: &reqwest::Error) -> AppError {
     ))
 }
 
-fn parse_catalog_page(html: &str, page: usize) -> AppResult<PackageCatalogPage> {
-    let document = Document::from(html);
-    let count = document.select(".packages-count").text().trim().to_owned();
-    if count.is_empty() {
-        return Err(compatibility_error());
-    }
-    let total = parse_catalog_total(&count).ok_or_else(compatibility_error)?;
-    let mut items = Vec::new();
-    for card in document.select("[data-package-card]").iter() {
-        if items.len() >= CATALOG_PAGE_SIZE {
-            break;
-        }
-        let Some(name) = card
-            .attr("data-package-name")
-            .map(|value| value.to_string())
-        else {
-            continue;
-        };
-        if !valid_package_name(&name) {
-            continue;
-        }
-        let metadata = card
-            .select(".packages-meta span")
-            .iter()
-            .map(|entry| entry.text().trim().to_owned())
-            .collect::<Vec<_>>();
-        let author = metadata.first().cloned().unwrap_or_default();
-        let published = metadata.get(2).cloned().unwrap_or_default();
-        let downloads = card
-            .attr("data-package-downloads")
-            .and_then(|value| value.parse::<u64>().ok())
-            .unwrap_or_default();
-        let types = card
-            .attr("data-package-types")
-            .map(|value| {
-                value
-                    .split_whitespace()
-                    .take(8)
-                    .map(|entry| bounded_text(entry, 32))
-                    .collect()
-            })
-            .unwrap_or_default();
-        let repository_url = card
-            .select(".packages-links a")
-            .iter()
-            .filter_map(|entry| entry.attr("href"))
-            .map(|value| value.to_string())
-            .find(|value| {
-                value.starts_with("https://github.com/") || value.starts_with("https://gitlab.com/")
-            });
-        items.push(PackageCatalogItem {
-            npm_url: format!("https://www.npmjs.com/package/{name}"),
-            detail_url: format!("https://pi.dev/packages/{name}"),
-            name,
-            description: bounded_text(card.select(".packages-desc").text().trim(), 2_000),
-            author: bounded_text(&author, 256),
-            downloads,
-            published: bounded_text(&published, 64),
-            types,
-            repository_url,
-        });
-    }
-    if total > 0 && items.is_empty() {
-        return Err(compatibility_error());
-    }
-    let page_count = total.div_ceil(CATALOG_PAGE_SIZE);
+/// Parses one npm search response. Entries are untrusted: anything malformed is skipped,
+/// but a response without the search shape is reported as incompatible.
+fn parse_search_page(json: &str, page: usize) -> AppResult<PackageCatalogPage> {
+    let document: Value = serde_json::from_str(json).map_err(|_| compatibility_error())?;
+    let total = document
+        .get("total")
+        .and_then(Value::as_u64)
+        .and_then(|value| usize::try_from(value).ok())
+        .ok_or_else(compatibility_error)?;
+    let objects = document
+        .get("objects")
+        .and_then(Value::as_array)
+        .ok_or_else(compatibility_error)?;
+
+    let items = objects
+        .iter()
+        .filter_map(parse_search_object)
+        .take(CATALOG_PAGE_SIZE)
+        .collect::<Vec<_>>();
+    let page_count = total.div_ceil(CATALOG_PAGE_SIZE).min(MAX_CATALOG_PAGE);
     let from = if items.is_empty() {
         0
     } else {
@@ -257,17 +227,102 @@ fn parse_catalog_page(html: &str, page: usize) -> AppResult<PackageCatalogPage> 
     })
 }
 
-fn parse_catalog_total(value: &str) -> Option<usize> {
-    let before_slash = value.split('/').next()?.trim();
-    if before_slash == "0" {
-        return Some(0);
+fn parse_search_object(object: &Value) -> Option<PackageCatalogItem> {
+    let package = object.get("package")?;
+    let name = package.get("name")?.as_str()?.to_owned();
+    if !valid_package_name(&name) {
+        return None;
     }
-    let after_slash = value.split_once('/')?.1.split("(of").next()?.trim();
-    let digits = after_slash
-        .chars()
-        .filter(char::is_ascii_digit)
-        .collect::<String>();
-    (!digits.is_empty()).then(|| digits.parse().ok()).flatten()
+    let keywords = package
+        .get("keywords")
+        .and_then(Value::as_array)
+        .map(|values| {
+            values
+                .iter()
+                .filter_map(Value::as_str)
+                .take(64)
+                .map(str::to_ascii_lowercase)
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    let published = text(package.get("date"));
+    Some(PackageCatalogItem {
+        npm_url: format!("https://www.npmjs.com/package/{name}"),
+        detail_url: format!("https://pi.dev/packages/{name}"),
+        description: bounded_text(text(package.get("description")), 2_000),
+        author: bounded_text(&package_author(package), 256),
+        downloads: object
+            .get("downloads")
+            .and_then(|downloads| downloads.get("monthly"))
+            .and_then(Value::as_u64)
+            .unwrap_or_default(),
+        published: bounded_text(published.get(..10).unwrap_or(published), 64),
+        types: package_types(&keywords),
+        repository_url: package
+            .get("links")
+            .and_then(|links| links.get("repository"))
+            .and_then(Value::as_str)
+            .and_then(normalize_repository_url),
+        name,
+    })
+}
+
+/// The package author, else its first maintainer. The publisher is often a CI identity
+/// such as "GitHub Actions", so it is only a last resort.
+fn text(value: Option<&Value>) -> &str {
+    value.and_then(Value::as_str).unwrap_or_default().trim()
+}
+
+fn package_author(package: &Value) -> String {
+    let author = package
+        .get("author")
+        .and_then(|author| author.get("name"))
+        .and_then(Value::as_str);
+    let maintainer = package
+        .get("maintainers")
+        .and_then(Value::as_array)
+        .and_then(|maintainers| maintainers.first())
+        .and_then(|maintainer| maintainer.get("username"))
+        .and_then(Value::as_str);
+    let publisher = package
+        .get("publisher")
+        .and_then(|publisher| publisher.get("username"))
+        .and_then(Value::as_str);
+    author
+        .or(maintainer)
+        .or(publisher)
+        .unwrap_or_default()
+        .trim()
+        .to_owned()
+}
+
+/// Best-effort resource types from conventional keywords; npm search does not expose the
+/// package's `pi` manifest.
+fn package_types(keywords: &[String]) -> Vec<String> {
+    PACKAGE_TYPES
+        .iter()
+        .filter(|kind| {
+            keywords.iter().any(|keyword| {
+                keyword == *kind
+                    || keyword.strip_prefix("pi-") == Some(kind)
+                    || keyword.strip_prefix("agent-") == Some(kind)
+                    || keyword.strip_suffix('s') == Some(kind)
+                    || (**kind == "prompt" && keyword == "prompt-template")
+            })
+        })
+        .map(|kind| (*kind).to_owned())
+        .collect()
+}
+
+/// Only plain https GitHub and GitLab repository pages are linked.
+fn normalize_repository_url(value: &str) -> Option<String> {
+    let value = value.trim();
+    let value = value.strip_prefix("git+").unwrap_or(value);
+    let value = value.strip_suffix(".git").unwrap_or(value);
+    let url = Url::parse(value).ok()?;
+    let host = url.host_str()?;
+    (url.scheme() == "https" && matches!(host, "github.com" | "gitlab.com"))
+        .then(|| url.as_str().trim_end_matches('/').to_owned())
 }
 
 fn valid_package_name(name: &str) -> bool {
@@ -291,7 +346,7 @@ fn bounded_text(value: &str, limit: usize) -> String {
 
 fn compatibility_error() -> AppError {
     AppError::Message(
-        "The Pi package catalog format is not compatible with this Pi Desktop build. Open pi.dev/packages in a browser and update Pi Desktop when a newer version is available."
+        "The npm registry returned an unexpected package catalog response. Try again later or open pi.dev/packages in a browser."
             .into(),
     )
 }
@@ -300,61 +355,121 @@ fn compatibility_error() -> AppError {
 mod tests {
     use super::*;
 
-    #[test]
-    fn parses_catalog_cards_and_filtered_counts() {
-        let html = r#"
-          <span class="packages-count">1-2 / 2 (of 5300)</span>
-          <article data-package-card="true" data-package-name="@scope/agents" data-package-downloads="1234" data-package-types="extension skill">
-            <p class="packages-desc">Agent helpers &amp; tools</p>
-            <div class="packages-meta"><span>alice</span><span>1,234/mo</span><span>2d ago</span></div>
-            <div class="packages-links"><a href="https://www.npmjs.com/package/@scope/agents">npm</a><a href="https://github.com/alice/agents">repo</a></div>
-          </article>
-          <article data-package-card="true" data-package-name="pi-theme" data-package-downloads="40" data-package-types="theme">
-            <p class="packages-desc">A restrained theme</p>
-            <div class="packages-meta"><span>bob</span><span>40/mo</span><span>1mo ago</span></div>
-          </article>
-        "#;
-        let page = parse_catalog_page(html, 1).expect("fixture should parse");
-        assert_eq!(page.total, 2);
-        assert_eq!(page.page_count, 1);
-        assert_eq!(page.from, 1);
-        assert_eq!(page.to, 2);
-        assert_eq!(page.items[0].name, "@scope/agents");
-        assert_eq!(page.items[0].description, "Agent helpers & tools");
-        assert_eq!(page.items[0].types, ["extension", "skill"]);
-        assert_eq!(
-            page.items[0].repository_url.as_deref(),
-            Some("https://github.com/alice/agents")
-        );
+    fn query(name: Option<&str>, package_type: Option<&str>, page: Option<usize>) -> PackageCatalogQuery {
+        PackageCatalogQuery {
+            name: name.map(str::to_owned),
+            package_type: package_type.map(str::to_owned),
+            page,
+        }
     }
 
     #[test]
-    fn accepts_empty_results_but_rejects_unknown_markup() {
-        let empty = parse_catalog_page(
-            r#"<span class="packages-count">0 / 5300</span><p>No matches</p>"#,
+    fn parses_npm_search_results() {
+        let json = r#"{
+          "total": 120,
+          "objects": [
+            {
+              "downloads": { "monthly": 1234, "weekly": 300 },
+              "package": {
+                "name": "@scope/agents",
+                "description": "Agent helpers & tools",
+                "keywords": ["pi-package", "pi-extension", "agent-skill"],
+                "date": "2026-12-07T15:07:07.775Z",
+                "author": { "name": "Alice" },
+                "publisher": { "username": "GitHub Actions" },
+                "maintainers": [{ "username": "alice" }],
+                "links": { "repository": "git+https://github.com/alice/agents.git" }
+              }
+            },
+            {
+              "package": {
+                "name": "pi-theme",
+                "keywords": ["pi-package", "theme"],
+                "publisher": { "username": "GitHub Actions" },
+                "maintainers": [{ "username": "bob" }],
+                "links": { "repository": "git+ssh://git@example.com/bob/theme.git" }
+              }
+            }
+          ]
+        }"#;
+        let page = parse_search_page(json, 3).expect("fixture should parse");
+        assert_eq!(page.total, 120);
+        assert_eq!(page.page_count, 3);
+        assert_eq!(page.page, 3);
+        assert_eq!(page.from, 101);
+        assert_eq!(page.to, 102);
+        let first = &page.items[0];
+        assert_eq!(first.name, "@scope/agents");
+        assert_eq!(first.description, "Agent helpers & tools");
+        assert_eq!(first.author, "Alice");
+        assert_eq!(first.downloads, 1234);
+        assert_eq!(first.published, "2026-12-07");
+        assert_eq!(first.types, ["extension", "skill"]);
+        assert_eq!(first.repository_url.as_deref(), Some("https://github.com/alice/agents"));
+        assert_eq!(first.npm_url, "https://www.npmjs.com/package/@scope/agents");
+        assert_eq!(first.detail_url, "https://pi.dev/packages/@scope/agents");
+        let second = &page.items[1];
+        assert_eq!(second.author, "bob");
+        assert_eq!(second.downloads, 0);
+        assert_eq!(second.types, ["theme"]);
+        assert_eq!(second.repository_url, None);
+    }
+
+    #[test]
+    fn skips_invalid_entries_and_rejects_unknown_shapes() {
+        let page = parse_search_page(
+            r#"{"total": 2, "objects": [{"package": {"name": "bad name!"}}, {"nope": 1}]}"#,
             1,
         )
-        .expect("empty search is valid");
-        assert!(empty.items.is_empty());
+        .expect("tolerant parse");
+        assert!(page.items.is_empty());
+        let empty = parse_search_page(r#"{"total": 0, "objects": []}"#, 1).expect("empty search");
         assert_eq!(empty.total, 0);
-        assert!(parse_catalog_page("<html>changed</html>", 1).is_err());
+        assert_eq!(empty.from, 0);
+        assert!(parse_search_page(r#"{"changed": true}"#, 1).is_err());
+        assert!(parse_search_page("<html>blocked</html>", 1).is_err());
+    }
+
+    #[test]
+    fn builds_keyword_search_parameters() {
+        let validated = ValidatedQuery::try_from(query(Some(" subagent "), Some("extension"), Some(3)))
+            .expect("valid query");
+        assert_eq!(
+            validated.search_text(),
+            "keywords:pi-package keywords:extension subagent"
+        );
+        assert_eq!(validated.offset(), 100);
+        let plain = ValidatedQuery::try_from(query(None, None, None)).expect("valid query");
+        assert_eq!(plain.search_text(), "keywords:pi-package");
+        assert_eq!(plain.offset(), 0);
+    }
+
+    #[test]
+    fn caps_page_count_to_the_supported_range() {
+        let page = parse_search_page(r#"{"total": 10000000, "objects": []}"#, 1).expect("parse");
+        assert_eq!(page.page_count, MAX_CATALOG_PAGE);
     }
 
     #[test]
     fn validates_catalog_queries() {
-        let invalid_type = PackageCatalogQuery {
-            name: None,
-            package_type: Some("bundle".into()),
-            sort: None,
-            page: None,
-        };
-        assert!(ValidatedQuery::try_from(invalid_type).is_err());
-        let invalid_name = PackageCatalogQuery {
-            name: Some("bad\nquery".into()),
-            package_type: None,
-            sort: None,
-            page: None,
-        };
-        assert!(ValidatedQuery::try_from(invalid_name).is_err());
+        assert!(ValidatedQuery::try_from(query(None, Some("bundle"), None)).is_err());
+        assert!(ValidatedQuery::try_from(query(Some("bad\nquery"), None, None)).is_err());
+        assert!(ValidatedQuery::try_from(query(None, None, Some(0))).is_err());
+    }
+
+    /// Talks to the real npm registry, so it only runs on request:
+    /// `cargo test --lib --no-default-features catalog -- --ignored`.
+    #[tokio::test]
+    #[ignore = "requires network access to registry.npmjs.org"]
+    async fn browses_the_live_registry() {
+        let catalog = PackageCatalog::new();
+        let page = catalog
+            .browse(query(None, Some("extension"), Some(2)))
+            .await
+            .expect("live catalog page");
+        assert!(page.total > 0);
+        assert_eq!(page.page, 2);
+        assert!(!page.items.is_empty());
+        assert_eq!(page.from, 51);
     }
 }

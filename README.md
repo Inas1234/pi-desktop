@@ -117,8 +117,11 @@ There is no embedded Node backend and no second conversation database.
 - Install npm, Git/SSH/HTTPS, and local-path packages through Pi at user or trusted-project scope.
 - Remove or update one package, manually update all packages, cancel long operations, and inspect
   bounded progress output.
-- Browse the paged official [Pi package catalog](https://pi.dev/packages) in the app, search and
-  filter its live results on demand, and install a catalog entry through Pi in one step.
+- Browse Pi packages in the app, search and filter them by type on demand, and install a catalog
+  entry through Pi in one step. The catalog is the same set the [pi.dev gallery](https://pi.dev/packages)
+  shows (npm packages tagged `pi-package`), read from the public npm registry search API because
+  pi.dev rejects non-browser clients. Results are ranked by npm; search text ranks rather than
+  filters, and package types are inferred from conventional keywords.
 - Launch native `pi config` in a visible terminal for advanced resource filtering, then explicitly
   reload affected Pi processes.
 - Quiesce only settled runtimes during mutations and restore exactly the previously running set,

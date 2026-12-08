@@ -25,6 +25,13 @@ All notable changes to Pi Desktop are documented here.
   (`browser_navigate`, `browser_read`, `browser_screenshot`, `browser_click`, `browser_type`,
   `browser_tabs`) over an authenticated loopback bridge.
 
+### Fixed
+
+- The package catalog showed only an error because pi.dev now rejects non-browser clients with a
+  challenge (HTTP 403). The catalog now reads the same `pi-package` packages from the public npm
+  registry search API. The sort control was removed because npm cannot sort the whole catalog by
+  date or name, and the HTML parser dependency is gone.
+
 ## 0.2.0 - 2026-07-25
 
 Second Windows preview focused on responsive multi-session work and lower startup latency.
