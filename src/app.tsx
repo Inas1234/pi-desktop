@@ -20,6 +20,9 @@ const SettingsDialog = lazy(() =>
 const CommandPalette = lazy(() =>
   import("@/components/command-palette").then((module) => ({ default: module.CommandPalette })),
 );
+const ChangesPanel = lazy(() =>
+  import("@/components/changes-panel").then((module) => ({ default: module.ChangesPanel })),
+);
 const PackageManagerDialog = lazy(() =>
   import("@/components/package-manager-dialog").then((module) => ({
     default: module.PackageManagerDialog,
@@ -49,6 +52,10 @@ export default function App() {
       if (event.ctrlKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
         appStore.setCommandPaletteOpen(true);
+      }
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "g") {
+        event.preventDefault();
+        appStore.toggleChanges();
       }
       if (event.ctrlKey && event.key.toLowerCase() === "l") {
         event.preventDefault();
@@ -163,6 +170,11 @@ export default function App() {
                 </>
               )}
             </main>
+            {snapshot.changesOpen && snapshot.environment?.compatible && project && runtime && (
+              <Suspense fallback={null}>
+                <ChangesPanel key={project.id} project={project} runtime={runtime} />
+              </Suspense>
+            )}
           </div>
           {snapshot.error && (
             <button type="button" className="app-toast error" onClick={() => appStore.clearError()}>

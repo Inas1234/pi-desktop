@@ -71,6 +71,23 @@ There is no embedded Node backend and no second conversation database.
 - Quiesce only settled runtimes during mutations and restore exactly the previously running set,
   including after failure or cancellation. No package checks or updates run in the background.
 
+### Changes panel
+
+- Open with the **Changes** button in the workspace header or `Ctrl+Shift+G`.
+- In git projects, list working-tree changes against `HEAD` (staged, unstaged, and untracked) with
+  per-file `+`/`-` counts, computed by the user's installed `git` with fixed arguments.
+- Mark files that Pi edited or wrote in the current chat, and filter the list to just those files.
+- Show a unified or split diff with light, monochrome syntax emphasis. Diffs load one file at a
+  time; files over 512 KB or 20,000 diff lines, and lists over 1,000 files, show a "too large"
+  state instead of rendering.
+- Open a file in VS Code (when installed) or its default app, copy its absolute path, or discard a
+  git file's changes after confirmation. Discarding moves the current content to the Windows
+  Recycle Bin before restoring the committed version; it never hard-resets.
+- Outside git, list the files Pi's `edit` and `write` tools changed in this chat with the
+  before/after content those tools reported.
+- Refresh when the panel opens, when a file-changing tool finishes, when the run settles, or on
+  demand. Nothing polls or watches files, and nothing runs while the panel is closed.
+
 ### Models, credentials, and settings
 
 - Select any model reported by Pi and change the active thinking level.
@@ -93,7 +110,7 @@ There is no embedded Node backend and no second conversation database.
 
 ## Deliberately out of scope for v1
 
-Pi Desktop does not currently include an embedded editor, terminal, file explorer, changes panel,
+Pi Desktop does not currently include an embedded editor, terminal, file explorer,
 session-tree navigator, fork/clone UI, export workflow, or automatic Pi installer.
 Those features should not be added at the expense of the chat-first workflow or idle resource use.
 
@@ -176,6 +193,7 @@ trusted Authenticode signing identity.
 | `Ctrl+L` | Open the model picker |
 | `Ctrl+K` | Open the command palette |
 | `Ctrl+B` | Toggle the sidebar |
+| `Ctrl+Shift+G` | Toggle the changes panel |
 
 ## Development commands
 
@@ -254,11 +272,13 @@ src/
   lib/bridge.ts            Typed Tauri command boundary
   lib/types.ts             Shared frontend protocol types
   lib/slash-commands.ts    Desktop and Pi command autocomplete
+  lib/changes.ts           Diff parsing, chat attribution, and light highlighting
   stores/app-store.ts      Normalized frontend event reducer/store
   styles.css               Design tokens and application styling
 
 src-tauri/
   src/commands.rs          Public Tauri command handlers
+  src/changes.rs           Bounded git status/diff reads and recoverable discards
   src/manager.rs           Pi processes, RPC, batching, recovery, idle reaper
   src/packages.rs          Pi-owned package listing, mutation, cancellation, and restart handling
   src/projection.rs        Bounded generic tool, custom-message, and extension projections

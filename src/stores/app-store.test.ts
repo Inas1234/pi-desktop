@@ -33,6 +33,7 @@ function emptyState(): AppStoreState {
     settingsOpen: false,
     commandPaletteOpen: false,
     packagesOpen: false,
+    changesOpen: false,
     lastEventSeq: 0,
   };
 }

@@ -3013,3 +3013,478 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* --- Changes panel ------------------------------------------------------------------------- */
+
+/* Small semantic text is mixed toward --fg so 9-10px labels keep AA contrast on the hover,
+   current-row and tinted diff backgrounds in both themes. */
+.changes-panel {
+  --changes-dim: color-mix(in srgb, var(--muted) 80%, var(--fg));
+  --changes-add: color-mix(in srgb, var(--success) 70%, var(--fg));
+  --changes-del: color-mix(in srgb, var(--error) 70%, var(--fg));
+  --changes-info: color-mix(in srgb, var(--info) 70%, var(--fg));
+  --changes-warn: color-mix(in srgb, var(--warning) 70%, var(--fg));
+  --changes-add-bg: color-mix(in srgb, var(--success) 12%, transparent);
+  --changes-del-bg: color-mix(in srgb, var(--error) 12%, transparent);
+  --changes-add-gutter: color-mix(in srgb, var(--success) 20%, transparent);
+  --changes-del-gutter: color-mix(in srgb, var(--error) 20%, transparent);
+  display: flex;
+  width: clamp(340px, 42vw, 760px);
+  min-width: 0;
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  outline: none;
+}
+
+/* Toolbar: same 36px band as .workspace-header so the two bottom hairlines meet. */
+.changes-toolbar {
+  display: flex;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.changes-toolbar strong {
+  font-size: 10px;
+  font-weight: 600;
+}
+.changes-source {
+  color: var(--changes-dim);
+  font-size: 9px;
+}
+.changes-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+}
+.changes-toolbar-actions button:active:not(:disabled),
+.changes-diff-actions button:active:not(:disabled) {
+  background: var(--border);
+  color: var(--fg);
+}
+.changes-toolbar-actions [aria-pressed] {
+  border-color: var(--border);
+  height: 24px;
+  margin-right: 4px;
+  padding: 0 8px;
+}
+.changes-toolbar-actions [aria-pressed="true"] {
+  border-color: var(--ring);
+  background: var(--hover);
+  color: var(--fg);
+}
+.changes-counts {
+  display: inline-flex;
+  flex: none;
+  gap: 6px;
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.changes-added {
+  color: var(--changes-add);
+}
+.changes-removed {
+  color: var(--changes-del);
+}
+
+/* Error and note rows */
+.changes-error,
+.changes-note {
+  flex: none;
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: transparent;
+  color: var(--changes-dim);
+  font-size: 9px;
+  line-height: 1.5;
+  text-align: left;
+}
+.changes-error {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  background: color-mix(in srgb, var(--error) 7%, transparent);
+  color: var(--changes-del);
+  cursor: pointer;
+}
+.changes-error:hover {
+  background: color-mix(in srgb, var(--error) 12%, transparent);
+}
+.changes-error:active {
+  background: color-mix(in srgb, var(--error) 18%, transparent);
+}
+.changes-error:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.changes-error-mark {
+  flex: none;
+  font-weight: 600;
+}
+.changes-error-text {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.changes-error svg {
+  flex: none;
+  margin-top: 2px;
+}
+
+/* Loading, empty, binary and too-large messages */
+.changes-state {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  padding: 16px 12px;
+  color: var(--changes-dim);
+  font-size: 10px;
+  line-height: 1.6;
+}
+.changes-state > span {
+  max-width: 56ch;
+}
+.changes-state strong {
+  color: var(--fg);
+  font-weight: 600;
+}
+.changes-state button {
+  margin-top: 8px;
+}
+.changes-state.error {
+  color: var(--changes-del);
+  overflow-wrap: anywhere;
+}
+.changes-diff > .changes-state {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  background: var(--canvas);
+}
+
+/* File list */
+.changes-files {
+  max-height: 34%;
+  flex: none;
+  margin: 0;
+  padding: 4px 0;
+  overflow-y: auto;
+  border-bottom: 1px solid var(--border);
+  list-style: none;
+}
+.changes-file {
+  display: flex;
+  width: 100%;
+  height: 24px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 12px 0 10px;
+  border: 0;
+  border-left: 2px solid transparent;
+  background: transparent;
+  color: var(--fg);
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.changes-file:hover {
+  background: var(--hover);
+}
+.changes-file:active {
+  background: color-mix(in srgb, var(--border) 55%, var(--hover));
+}
+.changes-file[aria-current="true"] {
+  border-left-color: var(--fg);
+  background: var(--subtle);
+}
+.changes-file:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.changes-status {
+  width: 10px;
+  flex: none;
+  color: var(--changes-info);
+  font-size: 9px;
+  font-weight: 600;
+  text-align: center;
+}
+.changes-status[data-status="added"],
+.changes-status[data-status="untracked"] {
+  color: var(--changes-add);
+}
+.changes-status[data-status="deleted"] {
+  color: var(--changes-del);
+}
+.changes-status[data-status="conflicted"] {
+  color: var(--changes-warn);
+}
+.changes-status[data-status="chat"] {
+  color: var(--changes-dim);
+}
+.changes-path {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.changes-name {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.changes-file[aria-current="true"] .changes-name {
+  font-weight: 600;
+}
+.changes-file[data-status="deleted"] .changes-name {
+  color: var(--changes-dim);
+  text-decoration: line-through;
+}
+/* Long directories lose their left end, keeping the folder nearest the file visible. The inner
+   dir="ltr" span keeps slashes in place inside the rtl clipping box. */
+.changes-dir {
+  min-width: 0;
+  flex: 0 1000 auto;
+  overflow: hidden;
+  color: var(--changes-dim);
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+.changes-chat,
+.changes-binary {
+  flex: none;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  color: var(--changes-dim);
+  font-size: 8px;
+  line-height: 12px;
+}
+.changes-file[aria-current="true"] .changes-chat,
+.changes-file[aria-current="true"] .changes-binary,
+.changes-file:hover .changes-chat,
+.changes-file:hover .changes-binary {
+  border-color: color-mix(in srgb, var(--muted) 45%, var(--border));
+}
+
+/* Diff area */
+.changes-diff {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.changes-diff-header {
+  display: flex;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px 0 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--changes-dim);
+}
+.changes-diff-path {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: baseline;
+  overflow: hidden;
+  font-size: 9px;
+  white-space: nowrap;
+}
+.changes-diff-name {
+  min-width: 0;
+  flex: 0 1 auto;
+  overflow: hidden;
+  color: var(--fg);
+  text-overflow: ellipsis;
+  font-weight: 600;
+}
+.changes-diff-header > svg {
+  flex: none;
+}
+.changes-diff-actions {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+.changes-diff-scroll {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  background: var(--canvas);
+  font-size: 11px;
+  outline: none;
+}
+.changes-diff-scroll:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.changes-diff-canvas {
+  position: relative;
+  min-width: 100%;
+}
+
+/* Rows are absolutely positioned by the virtualizer: 18px tall, never wrapped. */
+.diff-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  align-items: stretch;
+  line-height: 18px;
+  white-space: pre;
+}
+.diff-row[data-kind="add"],
+.diff-cell[data-kind="add"] {
+  background: var(--changes-add-bg);
+}
+.diff-row[data-kind="del"],
+.diff-cell[data-kind="del"] {
+  background: var(--changes-del-bg);
+}
+.diff-row[data-kind="hunk"] {
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: var(--subtle);
+  color: var(--changes-info);
+  line-height: 16px;
+}
+.diff-row[data-kind="hunk"]:first-child {
+  border-top-color: transparent;
+}
+.diff-row[data-kind="note"] {
+  color: var(--changes-dim);
+  font-style: italic;
+}
+.diff-banner {
+  padding: 0 12px;
+  font-size: 10px;
+}
+.diff-row[data-kind="note"] .diff-banner {
+  padding-left: 96px;
+}
+.changes-diff-scroll[data-mode="split"] .diff-row[data-kind="note"] .diff-banner {
+  padding-left: 12px;
+}
+.diff-num {
+  width: 40px;
+  flex: none;
+  padding-right: 8px;
+  color: var(--changes-dim);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+}
+.diff-row[data-kind="add"] .diff-num,
+.diff-cell[data-kind="add"] .diff-num {
+  background: var(--changes-add-gutter);
+  color: var(--changes-add);
+}
+.diff-row[data-kind="del"] .diff-num,
+.diff-cell[data-kind="del"] .diff-num {
+  background: var(--changes-del-gutter);
+  color: var(--changes-del);
+}
+.diff-sign {
+  width: 16px;
+  flex: none;
+  color: var(--changes-dim);
+  text-align: center;
+  user-select: none;
+}
+.diff-row[data-kind="add"] .diff-sign,
+.diff-cell[data-kind="add"] .diff-sign {
+  color: var(--changes-add);
+  font-weight: 600;
+}
+.diff-row[data-kind="del"] .diff-sign,
+.diff-cell[data-kind="del"] .diff-sign {
+  color: var(--changes-del);
+  font-weight: 600;
+}
+.diff-code {
+  padding-right: 16px;
+  font: inherit;
+}
+
+/* Split view: two clipped halves, each with its own number and sign gutter. */
+.changes-diff-scroll[data-mode="split"] {
+  overflow-x: hidden;
+}
+.changes-diff-scroll[data-mode="split"] .diff-row {
+  width: 100%;
+}
+.diff-split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.diff-cell {
+  display: flex;
+  min-width: 0;
+  overflow: hidden;
+}
+.diff-cell + .diff-cell {
+  border-left: 1px solid var(--border);
+}
+.diff-cell[data-kind="empty"] {
+  background: var(--subtle);
+}
+.diff-cell .diff-num {
+  width: 36px;
+}
+.diff-cell .diff-code {
+  min-width: 0;
+  overflow: hidden;
+  padding-right: 8px;
+  text-overflow: clip;
+}
+
+/* Syntax-light: weight and tone only, so the add/del tints stay the only hue in the diff. */
+.syntax-keyword {
+  font-weight: 600;
+}
+.syntax-string,
+.syntax-number {
+  color: var(--changes-dim);
+}
+.syntax-comment {
+  color: var(--changes-dim);
+  font-style: italic;
+}
+
+@media (max-width: 860px) {
+  .changes-panel {
+    position: absolute;
+    z-index: 25;
+    top: var(--titlebar-height);
+    right: 0;
+    bottom: 0;
+    width: min(100%, 520px);
+  }
+  .changes-diff-scroll[data-mode="split"] .diff-num {
+    width: 30px;
+    padding-right: 6px;
+  }
+}

@@ -1,6 +1,7 @@
 #![cfg_attr(not(feature = "desktop"), allow(dead_code))]
 
 mod catalog;
+mod changes;
 mod commands;
 mod config;
 mod credentials;
@@ -87,6 +88,10 @@ pub fn run() {
             commands::cancel_pi_package_operation,
             commands::reload_pi_resources,
             commands::open_pi_package_config,
+            commands::list_changes,
+            commands::file_diff,
+            commands::discard_file_change,
+            commands::open_changed_file,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pi Desktop");
