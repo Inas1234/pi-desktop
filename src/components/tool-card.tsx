@@ -1,15 +1,11 @@
-import * as m from "motion/react-m";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
+import { Markdown } from "@/components/lazy-markdown";
 import { StructuredData } from "@/components/structured-data";
 import { SubagentCard } from "@/components/subagent-card";
 import { subagentGroupFromTool } from "@/lib/subagents";
 import { toolLineChanges } from "@/lib/tool-line-changes";
 import type { ToolItem } from "@/lib/types";
-
-const MarkdownBody = lazy(() =>
-  import("@/components/markdown-body").then((module) => ({ default: module.MarkdownBody })),
-);
 
 function arg(record: Record<string, unknown>, ...keys: string[]) {
   for (const key of keys) {
@@ -49,14 +45,13 @@ function GenericToolCard({ tool }: { tool: ToolItem }) {
   }, [tool.status]);
 
   return (
-    <m.section
-      className="tool-card"
-      data-status={tool.status}
-      initial={{ opacity: 0, y: 4 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.16 }}
-    >
-      <button type="button" className="tool-header" onClick={() => setExpanded((value) => !value)}>
+    <section className="tool-card" data-status={tool.status}>
+      <button
+        type="button"
+        className="tool-header"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((value) => !value)}
+      >
         <span className="tool-chevron" data-open={expanded}>
           {expanded ? "−" : "+"}
         </span>
@@ -89,9 +84,7 @@ function GenericToolCard({ tool }: { tool: ToolItem }) {
               <pre>{tool.output}</pre>
             ) : (
               <div className="tool-markdown message-body">
-                <Suspense fallback={<pre>{tool.output}</pre>}>
-                  <MarkdownBody>{tool.output}</MarkdownBody>
-                </Suspense>
+                <Markdown fallback={<pre>{tool.output}</pre>}>{tool.output}</Markdown>
               </div>
             )
           ) : (
@@ -113,7 +106,7 @@ function GenericToolCard({ tool }: { tool: ToolItem }) {
           )}
         </div>
       )}
-    </m.section>
+    </section>
   );
 }
 

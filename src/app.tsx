@@ -1,7 +1,7 @@
 import { open } from "@tauri-apps/plugin-dialog";
 import { AlertTriangle, FolderOpen, LoaderCircle, RefreshCw, Settings } from "lucide-react";
 import { LazyMotion, MotionConfig } from "motion/react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { Composer } from "@/components/composer";
 import { Conversation } from "@/components/conversation";
@@ -10,8 +10,10 @@ import { PiMark } from "@/components/pi-mark";
 import { Sidebar } from "@/components/sidebar";
 import { TitleBar } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
+import { ExitPresence } from "@/components/ui/exit-presence";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { desktop } from "@/lib/bridge";
+import { glideWorkspace } from "@/lib/motion";
 import { appStore, useAppStore } from "@/stores/app-store";
 
 const SettingsDialog = lazy(() =>
@@ -31,6 +33,17 @@ export default function App() {
   const [quickPath, setQuickPath] = useState<string | null>(null);
   const project = snapshot.projects.find((item) => item.id === snapshot.activeProjectId);
   const runtime = project ? snapshot.runtimes[project.id] : undefined;
+  const workspaceRef = useRef<HTMLElement>(null);
+  const shownSidebarOpen = useRef<boolean | null>(null);
+
+  useLayoutEffect(() => {
+    if (snapshot.loading) return;
+    const previous = shownSidebarOpen.current;
+    shownSidebarOpen.current = snapshot.sidebarOpen;
+    if (previous !== null && previous !== snapshot.sidebarOpen) {
+      glideWorkspace(workspaceRef.current, snapshot.sidebarOpen);
+    }
+  }, [snapshot.loading, snapshot.sidebarOpen]);
 
   useEffect(() => {
     void appStore.initialize();
@@ -84,7 +97,7 @@ export default function App() {
           <TitleBar />
           <div className="app-body">
             <Sidebar />
-            <main className="workspace">
+            <main className="workspace" ref={workspaceRef}>
               {!snapshot.environment?.compatible ? (
                 <div className="setup-state">
                   <span className="setup-marker">[!]</span>
@@ -151,6 +164,7 @@ export default function App() {
                     </div>
                   )}
                   <Conversation
+                    key={project.id}
                     project={project}
                     runtime={runtime}
                     showReasoning={snapshot.settings.showReasoning}
@@ -182,9 +196,17 @@ export default function App() {
             </button>
           )}
           <Suspense fallback={null}>
-            {snapshot.settingsOpen && <SettingsDialog />}
-            {snapshot.commandPaletteOpen && <CommandPalette />}
-            {snapshot.packagesOpen && project && <PackageManagerDialog project={project} />}
+            <ExitPresence open={snapshot.settingsOpen}>
+              <SettingsDialog />
+            </ExitPresence>
+            <ExitPresence open={snapshot.commandPaletteOpen}>
+              <CommandPalette />
+            </ExitPresence>
+            {project && (
+              <ExitPresence open={snapshot.packagesOpen}>
+                <PackageManagerDialog project={project} />
+              </ExitPresence>
+            )}
           </Suspense>
         </div>
       </MotionConfig>

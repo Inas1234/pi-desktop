@@ -4,6 +4,7 @@ import { ArrowUp, ChevronDown, CircleStop, ImagePlus, Paperclip, X } from "lucid
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
+import { ExitPresence } from "@/components/ui/exit-presence";
 import {
   desktopSlashCommand,
   interactiveSlashCommand,
@@ -355,17 +356,17 @@ export function Composer({
           tokens
         </span>
       )}
-      {modelOpen && (
+      <ExitPresence open={modelOpen}>
         <Suspense fallback={null}>
           <ModelPicker
-            open
+            open={modelOpen}
             onOpenChange={setModelOpen}
             models={runtime.models}
             selected={model}
             onSelect={(next) => void appStore.setModel(project.id, next.provider, next.id)}
           />
         </Suspense>
-      )}
+      </ExitPresence>
     </div>
   );
 }

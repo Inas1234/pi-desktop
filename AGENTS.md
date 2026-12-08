@@ -180,6 +180,8 @@ only processes started by the current task; never kill every process listening o
 The UI is deliberately terminal-esque, not decorative.
 
 - Use the shared variables at the top of `src/styles.css`.
+- Follow `docs/design-motion.md` for motion tokens, shared keyframes, exit animations, focus rings,
+  and loading states before adding a panel, dialog, or popover.
 - Preserve the monochrome canvas/surface hierarchy.
 - Reserve blue, green, yellow, and red for semantic information, success, warning, and failure.
 - Use hairline borders, compact radii, and no drop shadows or gradients.
