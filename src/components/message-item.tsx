@@ -1,9 +1,8 @@
 import * as Collapsible from "@radix-ui/react-collapsible";
 import { ChevronRight } from "lucide-react";
 import { useEffect, useRef } from "react";
-
-import { Markdown, preloadMarkdown } from "@/components/lazy-markdown";
 import { ArtifactPreviewButtons } from "@/components/artifacts-host";
+import { Markdown, preloadMarkdown } from "@/components/lazy-markdown";
 import type { MessageItem as Message } from "@/lib/types";
 
 export function MessageItem({

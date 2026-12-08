@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
-
-import { Markdown } from "@/components/lazy-markdown";
 import { ArtifactPreviewButtons } from "@/components/artifacts-host";
+import { Markdown } from "@/components/lazy-markdown";
 import { StructuredData } from "@/components/structured-data";
 import { SubagentCard } from "@/components/subagent-card";
 import { subagentGroupFromTool } from "@/lib/subagents";

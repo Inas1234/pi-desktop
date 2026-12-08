@@ -32,14 +32,12 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
-    "resources": {
-      "resources/pi-extensions/desktop-browser/": "pi-extensions/desktop-browser/"
-    },
     "category": "DeveloperTool",
     "shortDescription": "A minimal desktop client for Pi",
     "longDescription": "A fast, minimal Windows desktop client for the Pi coding agent.",
     "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.ico"],
     "resources": {
+      "resources/pi-extensions/desktop-browser/": "pi-extensions/desktop-browser/",
       "../pi-extensions/pi-desktop-plan/package.json": "pi-extensions/pi-desktop-plan/package.json",
       "../pi-extensions/pi-desktop-plan/index.ts": "pi-extensions/pi-desktop-plan/index.ts"
     },

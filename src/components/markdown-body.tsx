@@ -8,8 +8,8 @@ import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
 import { snippetKind } from "@/lib/terminal-snippets";
 import { appStore } from "@/stores/app-store";
-import { terminalStore } from "@/stores/terminal-store";
 import { browserStore } from "@/stores/browser-store";
+import { terminalStore } from "@/stores/terminal-store";
 
 function Code({ className, children, ...props }: React.ComponentProps<"code">) {
   const [copied, setCopied] = useState(false);

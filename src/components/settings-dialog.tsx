@@ -13,8 +13,8 @@ import {
 import { useState } from "react";
 
 import { AccountsSettings } from "@/components/accounts-settings";
-import { DesktopSettings } from "@/components/desktop-settings";
 import { ConnectorsSettings } from "@/components/connectors-settings";
+import { DesktopSettings } from "@/components/desktop-settings";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

@@ -19,8 +19,8 @@ import { desktop } from "@/lib/bridge";
 import { glideWorkspace } from "@/lib/motion";
 import { setupHeadline } from "@/lib/runtime";
 import { appStore, useAppStore } from "@/stores/app-store";
-import { terminalStore, useTerminalStore } from "@/stores/terminal-store";
 import { browserStore, useBrowserStore } from "@/stores/browser-store";
+import { terminalStore, useTerminalStore } from "@/stores/terminal-store";
 
 const SettingsDialog = lazy(() =>
   import("@/components/settings-dialog").then((module) => ({ default: module.SettingsDialog })),

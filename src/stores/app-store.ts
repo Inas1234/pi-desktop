@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from "react";
 
 import { desktop } from "@/lib/bridge";
+import { CONNECTOR_STATUS_KEY, parseConnectorStatus } from "@/lib/connectors";
 import { type ForkPlan, planFork } from "@/lib/message-actions";
 import { qolDesktop } from "@/lib/qol-bridge";
-import { CONNECTOR_STATUS_KEY, parseConnectorStatus } from "@/lib/connectors";
 import type {
   AppEvent,
   AppSettings,
