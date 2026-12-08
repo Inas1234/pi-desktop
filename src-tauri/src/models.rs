@@ -52,6 +52,8 @@ pub struct AppConfig {
     pub cached_command_catalogs: HashMap<String, Vec<Value>>,
     #[serde(default)]
     pub cached_session_summaries: HashMap<String, Vec<SessionSummary>>,
+    #[serde(default)]
+    pub accounts: crate::accounts::AccountsConfig,
 }
 
 #[derive(Debug, Clone, Serialize)]

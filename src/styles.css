@@ -3013,3 +3013,204 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ==========================================================================
+   Accounts: composer label, picker switcher, Settings → Accounts
+   ========================================================================== */
+.text-control:has(.account-model-label) {
+  max-width: 260px;
+}
+.account-model-label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+}
+.text-control .account-model-label > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-model-account {
+  flex-shrink: 1;
+  max-width: 110px;
+  color: var(--fg);
+}
+.account-model-account::after {
+  content: " ·";
+  color: var(--faint);
+}
+.account-model-account[data-attention="true"] {
+  color: var(--warning);
+}
+.account-switcher {
+  margin-top: 10px;
+  border-bottom: 1px solid var(--border);
+  padding-bottom: 8px;
+}
+.account-switcher h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 3px 5px;
+  color: var(--muted);
+  font-size: 8px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.account-manage {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 2px;
+  padding: 2px 5px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 8px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.account-manage:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.account-switcher-list {
+  display: grid;
+  max-height: 150px;
+  overflow-y: auto;
+  gap: 1px;
+}
+.account-row {
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-radius: 2px;
+  padding: 4px 8px;
+  background: transparent;
+  text-align: left;
+}
+.account-row:hover:not(:disabled),
+.account-row[data-active="true"] {
+  background: var(--hover);
+}
+.account-row:disabled:not([data-active="true"]) {
+  opacity: 0.5;
+}
+.account-row:focus-visible,
+.account-manage:focus-visible,
+.picker-scope-toggle:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.account-row-text {
+  min-width: 0;
+  flex: 1;
+}
+.account-row-text strong,
+.account-row-text small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.account-row-text strong {
+  font-size: 9px;
+  font-weight: 550;
+}
+.account-row-text small {
+  color: var(--muted);
+  font-size: 8px;
+}
+.account-status {
+  flex-shrink: 0;
+  border-radius: 2px;
+  padding: 2px 6px;
+  color: var(--muted);
+  background: var(--subtle);
+  font-size: 8px;
+  white-space: nowrap;
+}
+.account-status[data-status="ready"],
+.account-status[data-status="signed_in"] {
+  color: var(--success);
+}
+.account-status[data-status="expired"],
+.account-status[data-status="missing"] {
+  color: var(--warning);
+}
+.picker-scope-toggle {
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  border: 0;
+  border-top: 1px solid var(--border);
+  padding: 8px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 8px;
+  text-align: center;
+}
+.picker-scope-toggle:hover {
+  color: var(--fg);
+}
+.account-settings-row .provider-summary:hover {
+  background: var(--surface);
+}
+.account-default-badge {
+  margin-left: 6px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 0 4px;
+  color: var(--muted);
+  font-size: 7px;
+  font-weight: 500;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  vertical-align: 1px;
+}
+.account-attention {
+  margin: 0;
+  padding: 0 9px 6px 42px;
+  color: var(--warning);
+  background: var(--surface);
+  font-size: 8px;
+}
+.account-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 0 7px 7px 38px;
+  background: var(--surface);
+}
+.account-add-form {
+  display: grid;
+  gap: 7px;
+  margin-top: 10px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+}
+.account-add-form > p {
+  margin: 0;
+  color: var(--muted);
+}
+.account-kind {
+  justify-self: start;
+  margin: 0;
+  min-width: 0;
+}
+.account-field {
+  display: grid;
+  grid-template-columns: 64px 1fr;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 8px;
+}
+.account-field .field-input {
+  width: 100%;
+}

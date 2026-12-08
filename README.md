@@ -74,6 +74,13 @@ There is no embedded Node backend and no second conversation database.
 ### Models, credentials, and settings
 
 - Select any model reported by Pi and change the active thinking level.
+- Keep several accounts, including more than one per provider: API keys (Anthropic, OpenAI, and
+  the other key providers) and subscription logins Pi supports (Anthropic Claude Pro/Max, OpenAI
+  ChatGPT Plus/Pro, GitHub Copilot, xAI). Each account has its own name.
+- Switch account and model per chat from the composer (`Ctrl+L`). The transcript stays; Pi restarts
+  on the same session file once the current run has settled.
+- Manage accounts in **Settings → Accounts**: add, rename, remove, set the default, replace a key,
+  or sign in again. Status shows signed in, sign-in expired, or not signed in.
 - Store supported API keys in Windows Credential Manager.
 - Detect credentials already managed by Pi and report which source takes precedence.
 - Launch Pi's native login flow in an external terminal for OAuth and more complex providers.
@@ -173,7 +180,7 @@ trusted Authenticode signing identity.
 | `Up` / `Down` | Move through slash-command suggestions |
 | `Tab` | Complete the selected slash command |
 | `Shift+Tab` | Cycle the thinking level |
-| `Ctrl+L` | Open the model picker |
+| `Ctrl+L` | Open the account and model picker |
 | `Ctrl+K` | Open the command palette |
 | `Ctrl+B` | Toggle the sidebar |
 
@@ -263,6 +270,8 @@ src-tauri/
   src/packages.rs          Pi-owned package listing, mutation, cancellation, and restart handling
   src/projection.rs        Bounded generic tool, custom-message, and extension projections
   src/sessions.rs          Session discovery, indexing, and paging
+  src/accounts.rs          Account profiles, per-account Pi agent directories, launch environment
+  src/account_commands.rs  Account Tauri commands (add, switch, sign in, remove)
   src/config.rs            Atomic non-secret application configuration
   src/credentials.rs       Windows Credential Manager integration
   src/providers.rs         Supported provider environment-key registry
@@ -290,6 +299,34 @@ Simple API keys are stored as generic credentials under the `Pi Desktop` service
 Credential Manager and injected into child-process environment variables. Pi Desktop never writes
 or replaces `~/.pi/agent/auth.json`. If Pi already has credentials for a provider, Pi's own
 credential source takes precedence.
+
+### Accounts
+
+The built-in **Pi default** account is Pi's own agent directory (`~/.pi/agent`) plus the provider
+keys above, exactly as before accounts existed. Every other account is a named profile:
+
+- **API-key accounts** keep their key in Windows Credential Manager (target `account:<id>`). Several
+  keys for the same provider can coexist.
+- **Subscription accounts** sign in through Pi's own `/login`. Pi stores one credential per provider
+  in `<agent dir>/auth.json` and has no RPC login, so each subscription account gets its own agent
+  directory under `%LOCALAPPDATA%\pi\Pi Desktop\data\accounts\<id>\agent`. **Sign in** opens Pi
+  in a new console window pointed at that directory (`PI_CODING_AGENT_DIR`); type the `/login`
+  command it shows, finish in the browser, then `/quit`. Pi writes the credential itself; status
+  refreshes when the window closes or the app regains focus.
+
+Account directories share the real agent directory's `settings.json`, `models.json`,
+`keybindings.json`, `SYSTEM.md`, `APPEND_SYSTEM.md` (hard links) and its `sessions`, `extensions`,
+`skills`, `prompts`, `themes`, `tools`, `bin`, `npm`, and `git` folders (junctions), so settings,
+packages, and sessions are the same for every account. Only `auth.json` and `models-store.json`
+are private to the account. Pi processes for an account also get an explicit `--session-dir` with
+the same directory Pi would use by default, so switching accounts never hides sessions.
+
+When a project runs with an account, every environment variable for that account's provider (for
+Anthropic, `ANTHROPIC_OAUTH_TOKEN` and `ANTHROPIC_API_KEY`) is cleared before the account's own
+credential applies, so an inherited key never silently stands in for a subscription. Keys for other
+providers stay available. Pi refreshes OAuth tokens on its own; an account whose last refresh is
+more than 30 days old is shown as expired with a **Sign in again** action. Removing an account
+deletes its key and moves its login files to the Recycle Bin.
 
 ## Extension compatibility
 

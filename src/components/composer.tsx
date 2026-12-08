@@ -3,6 +3,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { ArrowUp, ChevronDown, CircleStop, ImagePlus, Paperclip, X } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
+import { AccountModelLabel } from "@/components/account-picker";
 import { Button } from "@/components/ui/button";
 import {
   desktopSlashCommand,
@@ -274,9 +275,9 @@ export function Composer({
               type="button"
               className="text-control"
               onClick={() => setModelOpen(true)}
-              title="Choose model (Ctrl+L)"
+              title="Choose account and model (Ctrl+L)"
             >
-              <span>{model?.name ?? model?.id ?? "Model"}</span>
+              <AccountModelLabel projectId={project.id} model={model} />
               <ChevronDown size={12} />
             </button>
             <DropdownMenu.Root>
@@ -363,6 +364,7 @@ export function Composer({
             models={runtime.models}
             selected={model}
             onSelect={(next) => void appStore.setModel(project.id, next.provider, next.id)}
+            projectId={project.id}
           />
         </Suspense>
       )}

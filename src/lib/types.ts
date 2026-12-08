@@ -328,3 +328,38 @@ export interface AppStoreState {
   packagesOpen: boolean;
   lastEventSeq: number;
 }
+
+// Account profiles (several credentials per provider, chosen per project).
+export type AccountKind = "pi_default" | "api_key" | "pi_login";
+export type AccountStatus = "ready" | "signed_in" | "expired" | "missing";
+
+export interface AccountView {
+  id: string;
+  label: string;
+  provider: string | null;
+  providerName: string | null;
+  kind: AccountKind;
+  status: AccountStatus;
+  statusDetail: string | null;
+  lastModel: string | null;
+  loginCommand: string | null;
+}
+
+export interface ProviderOption {
+  id: string;
+  name: string;
+}
+
+export interface AccountsState {
+  accounts: AccountView[];
+  defaultAccountId: string;
+  projectAccounts: Record<string, string>;
+  loginProviders: ProviderOption[];
+  keyProviders: ProviderOption[];
+}
+
+export interface NewAccountRequest {
+  label: string;
+  provider: string;
+  kind: Exclude<AccountKind, "pi_default">;
+}

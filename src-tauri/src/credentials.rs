@@ -111,6 +111,41 @@ impl CredentialStore {
         })
     }
 
+    /// Keys for account profiles live under their own target so several keys can exist per
+    /// provider. Account ids are validated UUIDs, so targets never collide with provider ids.
+    pub fn set_account_secret(&self, account_id: &str, mut secret: String) -> AppResult<()> {
+        let target = account_target(account_id);
+        if secret.trim().is_empty() || target.is_err() {
+            secret.zeroize();
+            return Err(AppError::Message(
+                "A valid account and key are required".into(),
+            ));
+        }
+        let entry = Entry::new(SERVICE, &target?).map_err(|_| AppError::Credential)?;
+        let result = entry
+            .set_password(secret.trim())
+            .map_err(|_| AppError::Credential);
+        secret.zeroize();
+        result
+    }
+
+    pub fn delete_account_secret(&self, account_id: &str) -> AppResult<()> {
+        let entry =
+            Entry::new(SERVICE, &account_target(account_id)?).map_err(|_| AppError::Credential)?;
+        match entry.delete_credential() {
+            Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
+            Err(_) => Err(AppError::Credential),
+        }
+    }
+
+    pub fn account_secret(&self, account_id: &str) -> Option<Zeroizing<String>> {
+        self.get_secret(&account_target(account_id).ok()?)
+    }
+
+    pub fn has_account_secret(&self, account_id: &str) -> bool {
+        self.account_secret(account_id).is_some()
+    }
+
     fn has_secret(&self, provider_id: &str) -> bool {
         self.get_secret(provider_id).is_some()
     }
@@ -122,6 +157,11 @@ impl CredentialStore {
             .ok()
             .map(Zeroizing::new)
     }
+}
+
+fn account_target(account_id: &str) -> AppResult<String> {
+    crate::accounts::validate_account_id(account_id)?;
+    Ok(format!("account:{account_id}"))
 }
 
 fn is_known_provider(provider_id: &str) -> bool {

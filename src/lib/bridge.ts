@@ -1,9 +1,11 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 
 import type {
+  AccountsState,
   AppEvent,
   AppSettings,
   BootstrapState,
+  NewAccountRequest,
   PackageCatalogPage,
   PackageCatalogQuery,
   PackageOperationRequest,
@@ -128,4 +130,19 @@ export const desktop = {
   getSettings: () => call<AppSettings>("get_settings"),
   updateSettings: (patch: Partial<AppSettings>) => call<AppSettings>("update_settings", { patch }),
   openPiLogin: () => call<void>("open_pi_login"),
+  listAccounts: () => call<AccountsState>("list_accounts"),
+  addAccount: (request: NewAccountRequest, secret: string | null) =>
+    call<AccountsState>("add_account", { request, secret }),
+  renameAccount: (accountId: string, label: string) =>
+    call<AccountsState>("rename_account", { accountId, label }),
+  removeAccount: (accountId: string) => call<AccountsState>("remove_account", { accountId }),
+  setAccountKey: (accountId: string, secret: string) =>
+    call<AccountsState>("set_account_key", { accountId, secret }),
+  setDefaultAccount: (accountId: string) =>
+    call<AccountsState>("set_default_account", { accountId }),
+  /** Resolves when the Pi sign-in window closes. */
+  startAccountLogin: (accountId: string) =>
+    call<AccountsState>("start_account_login", { accountId }),
+  setProjectAccount: (projectId: string, accountId: string) =>
+    call<AccountsState>("set_project_account", { projectId, accountId }),
 };

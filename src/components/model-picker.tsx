@@ -1,8 +1,11 @@
 import { Check, Search } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { AccountSwitcher } from "@/components/account-picker";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { PiModel } from "@/lib/types";
+import { accountForProject, modelsForAccount, useAccounts } from "@/stores/accounts-store";
+import { appStore } from "@/stores/app-store";
 
 export function ModelPicker({
   open,
@@ -10,20 +13,31 @@ export function ModelPicker({
   models,
   selected,
   onSelect,
+  projectId,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   models: PiModel[];
   selected?: PiModel;
   onSelect: (model: PiModel) => void;
+  projectId?: string;
 }) {
   const [query, setQuery] = useState("");
+  const [showAllProviders, setShowAllProviders] = useState(false);
+  const account = useAccounts((snapshot) =>
+    projectId ? accountForProject(snapshot.data, projectId) : undefined,
+  );
+  const accountModels = useMemo(
+    () => modelsForAccount(models, account, showAllProviders),
+    [account, models, showAllProviders],
+  );
+  const scoped = accountModels.length !== models.length || showAllProviders;
   const filtered = useMemo(() => {
     const needle = query.toLowerCase().trim();
-    return models.filter((model) =>
+    return accountModels.filter((model) =>
       `${model.provider} ${model.name ?? model.id} ${model.id}`.toLowerCase().includes(needle),
     );
-  }, [models, query]);
+  }, [accountModels, query]);
   const groups = useMemo(() => {
     const result = new Map<string, PiModel[]>();
     for (const model of filtered) {
@@ -36,8 +50,17 @@ export function ModelPicker({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="picker-dialog">
         <DialogHeader>
-          <DialogTitle>Choose model</DialogTitle>
+          <DialogTitle>{projectId ? "Choose account and model" : "Choose model"}</DialogTitle>
         </DialogHeader>
+        {projectId && (
+          <AccountSwitcher
+            projectId={projectId}
+            onManage={() => {
+              onOpenChange(false);
+              appStore.setSettingsOpen(true);
+            }}
+          />
+        )}
         <label className="picker-search">
           <Search size={14} />
           <input
@@ -77,7 +100,22 @@ export function ModelPicker({
               })}
             </section>
           ))}
-          {!filtered.length && <div className="picker-empty">No matching models</div>}
+          {!filtered.length && (
+            <div className="picker-empty">
+              {models.length ? "No matching models" : "Pi has not reported any models yet"}
+            </div>
+          )}
+          {scoped && account?.providerName && (
+            <button
+              type="button"
+              className="picker-scope-toggle"
+              onClick={() => setShowAllProviders((value) => !value)}
+            >
+              {showAllProviders
+                ? `Only ${account.providerName} models`
+                : "Show models from other providers"}
+            </button>
+          )}
         </div>
       </DialogContent>
     </Dialog>

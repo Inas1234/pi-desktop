@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { AccountsSettings } from "@/components/accounts-settings";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -196,12 +197,15 @@ export function SettingsDialog() {
             </section>
           )}
 
+          <AccountsSettings />
+
           <section className="settings-section">
             <div className="settings-heading">
               <div>
                 <h3>Provider credentials</h3>
                 <p>
-                  Keys are stored in Windows Credential Manager and injected only into Pi processes.
+                  Keys used by the Pi default account. They are stored in Windows Credential Manager
+                  and injected only into Pi processes.
                 </p>
               </div>
               <Button size="sm" variant="ghost" onClick={() => void desktop.openPiLogin()}>

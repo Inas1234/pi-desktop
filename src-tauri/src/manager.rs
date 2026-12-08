@@ -177,6 +177,39 @@ impl ProjectManager {
             .is_some_and(|runtimes| !runtimes.is_empty())
     }
 
+    /// Fails with an actionable message unless every Pi process of the project is settled.
+    pub async fn ensure_project_settled(&self, project_id: &str) -> AppResult<()> {
+        let active_busy = self
+            .runtimes
+            .read()
+            .await
+            .get(project_id)
+            .is_some_and(|runtime| !runtime.can_suspend());
+        let background_busy = self
+            .background_runtimes
+            .read()
+            .await
+            .get(project_id)
+            .is_some_and(|runtimes| runtimes.values().any(|runtime| !runtime.can_suspend()));
+        if active_busy || background_busy {
+            return Err(AppError::Message(
+                "Wait for Pi to finish the current run before switching accounts".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Restarts the given running projects that are settled; busy ones pick up changes later.
+    pub async fn restart_settled_projects(self: &Arc<Self>, project_ids: &[String]) {
+        for project_id in project_ids {
+            if self.is_running(project_id).await
+                && self.ensure_project_settled(project_id).await.is_ok()
+            {
+                let _ = self.restart_project(project_id).await;
+            }
+        }
+    }
+
     pub async fn restart_running_projects(self: &Arc<Self>) {
         let mut ids = self
             .runtimes
@@ -369,9 +402,7 @@ impl ProjectManager {
         if let Some(session) = session_path.as_ref().filter(|path| path.exists()) {
             base.arg("--session").arg(session);
         }
-        for (name, secret) in self.credentials.environment() {
-            base.env(name, secret.as_str());
-        }
+        crate::accounts::launch_plan(&self.config, &self.credentials, &project)?.apply(&mut base);
 
         let mut command = Command::from(base);
         command.kill_on_drop(true);
