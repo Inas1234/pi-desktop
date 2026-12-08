@@ -1,5 +1,6 @@
 import { Channel, invoke, isTauri } from "@tauri-apps/api/core";
 
+import type { ArtifactFile } from "@/lib/artifacts";
 import type {
   AccountsState,
   AppEvent,
@@ -207,4 +208,13 @@ export const desktop = {
   },
   browserCommand: (command: BrowserUiCommand) =>
     call<BrowserSnapshot>("browser_command", { command }),
+  stageArtifact: (request: { content: string; allowScripts: boolean; scriptSrc: string | null }) =>
+    call<string>("stage_artifact", { request }),
+  releaseArtifact: (token: string) => call<void>("release_artifact", { token }),
+  readArtifactFile: (projectId: string, path: string) =>
+    call<ArtifactFile>("read_artifact_file", { projectId, path }),
+  saveArtifact: (content: string, fileName: string, extension: string) =>
+    call<string | null>("save_artifact", { content, fileName, extension }),
+  openArtifactExternal: (content: string, extension: string) =>
+    call<void>("open_artifact_external", { content, extension }),
 };

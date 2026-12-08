@@ -32,6 +32,7 @@
     "check": "pnpm release:check && pnpm lint && pnpm typecheck && pnpm test && pnpm build && pnpm rust:check && pnpm rust:test && pnpm rust:lint"
   },
   "dependencies": {
+    "@mermaid-js/tiny": "12.4.1",
     "@radix-ui/react-collapsible": "1.1.16",
     "@radix-ui/react-dialog": "1.1.19",
     "@radix-ui/react-dropdown-menu": "2.1.20",

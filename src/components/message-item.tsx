@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { useEffect, useRef } from "react";
 
 import { Markdown, preloadMarkdown } from "@/components/lazy-markdown";
+import { ArtifactPreviewButtons } from "@/components/artifacts-host";
 import type { MessageItem as Message } from "@/lib/types";
 
 export function MessageItem({
@@ -47,6 +48,9 @@ export function MessageItem({
           </div>
         )}
       </div>
+      {message.complete && message.role === "assistant" && (
+        <ArtifactPreviewButtons item={message} />
+      )}
     </article>
   );
 }

@@ -54,6 +54,34 @@ There is no embedded Node backend and no second conversation database.
   `@path` mentions. Type `@` to fuzzy-complete project file paths (bounded walk in Rust).
 - Recall earlier prompts with Up on an empty composer; unsent drafts are kept per chat.
 
+### Artifacts and plans
+
+- Detect previewable output once it is complete: `html`, `svg`, `mermaid`, and `markdown` fenced
+  blocks in finished assistant replies, and `.html`, `.svg`, `.md`, and `.mmd` files that Pi writes
+  or edits. Streaming text is never parsed. Messages and tool cards with a preview show an
+  **Open preview** button.
+- Open the side panel with the header **Artifacts** button or `Ctrl+Shift+A`. A new artifact
+  opens it automatically during a live turn. Repeated writes to one file, or blocks that share a
+  title, become versions of one artifact that you can step through.
+- Render HTML and Mermaid in a sandboxed iframe (`sandbox="allow-scripts"`, no
+  `allow-same-origin`), served from a private `pi-artifact:` protocol with its own strict CSP:
+  inline scripts only, no network, forms, nested frames, or `<base>`. Previews can't reach Tauri
+  IPC, the app origin, or the internet, so external CDN scripts, styles, and images don't load.
+  SVG is shown as an image, so its scripts never run. Markdown uses the app's safe Markdown
+  renderer.
+- Load Mermaid only for Mermaid previews, inside the sandbox, from the bundled
+  `@mermaid-js/tiny` runtime (one 3 MB file, never parsed by the main window).
+- Copy the source, **Save as** through the native dialog, or open a copy in the default browser.
+  For Mermaid, the rendered SVG is opened.
+- Show the agent's plan as a live checklist in the **Plan** tab. Pi Desktop recognizes common todo
+  tools (`todo_write`, `todo`, `update_plan`, `write_todos`, and similar). It also ships a small Pi
+  package, [`pi-extensions/pi-desktop-plan`](pi-extensions/pi-desktop-plan/index.ts), that adds a
+  `todo_write` tool. Install it from the empty Plan tab (user scope), or with
+  `pi install <repo>/pi-extensions/pi-desktop-plan`.
+- Retained data is bounded: up to 32 artifacts with 12 versions each, 8 blocks per message,
+  1 MB of inline content per version, 2 MB per file read from disk (project files only), and
+  8 staged preview documents in Rust.
+
 ### Commands and Pi extensions
 
 - Type `/` in the composer to open slash-command autocomplete.
@@ -280,6 +308,7 @@ trusted Authenticode signing identity.
 | `Ctrl+Shift+G` | Toggle the changes panel |
 | `` Ctrl+` `` | Show or hide the terminal panel (opens a terminal the first time) |
 | `Ctrl+Shift+B` | Open or close the built-in browser |
+| `Ctrl+Shift+A` | Toggle the artifacts panel |
 
 ## Development commands
 
@@ -374,6 +403,7 @@ src/
   lib/types.ts             Shared frontend protocol types
   lib/slash-commands.ts    Desktop and Pi command autocomplete
   lib/changes.ts           Diff parsing, chat attribution, and light highlighting
+  lib/artifacts.ts         Bounded artifact and plan detection on completed output
   stores/app-store.ts      Normalized frontend event reducer/store
   stores/terminal-store.ts Terminal tabs, panel state, and Run-in-terminal routing
   components/terminal-panel.tsx  Lazy-loaded xterm.js terminal panel
@@ -384,6 +414,7 @@ src-tauri/
   src/changes.rs           Bounded git status/diff reads and recoverable discards
   src/browser/             Browser pane webviews, URL policy, and the agent loopback bridge
   resources/pi-extensions/ Pi extension bundled with the app (browser tools)
+  src/artifacts.rs         Sandboxed preview protocol, staging, and artifact file I/O
   src/manager.rs           Pi processes, RPC, batching, recovery, idle reaper
   src/packages.rs          Pi-owned package listing, mutation, cancellation, and restart handling
   src/connectors.rs        MCP connector validation, import, secrets, and launch manifest
@@ -399,6 +430,9 @@ src-tauri/
   src/pty.rs               Minimal ConPTY wrapper over windows-sys
   src/terminal.rs          Terminal sessions, shell allow-list, cwd validation, output batching
   capabilities/            Minimum Tauri window permissions
+
+pi-extensions/
+  pi-desktop-plan/         Optional Pi package that adds the todo_write plan tool
 ```
 
 ## Data, trust, and credentials

@@ -328,9 +328,15 @@ pub fn truncate_chars(text: &str, limit: usize) -> (String, bool) {
     }
 }
 
-/// Hosts that Tauri serves the app itself from on Windows. Child webviews must
-/// never load them, because those origins are treated as local app content.
-const RESERVED_HOSTS: &[&str] = &["tauri.localhost", "ipc.localhost", "asset.localhost"];
+/// Hosts that Tauri serves the app itself from on Windows, including the
+/// artifacts panel's `pi-artifact` protocol. Child webviews must never load
+/// them, because those origins are treated as local app content.
+const RESERVED_HOSTS: &[&str] = &[
+    "tauri.localhost",
+    "ipc.localhost",
+    "asset.localhost",
+    "pi-artifact.localhost",
+];
 
 /// Whether a child webview may load this URL.
 pub fn is_allowed_page(url: &Url) -> bool {
@@ -462,6 +468,7 @@ mod tests {
         assert!(normalize_user_url("http://tauri.localhost/").is_err());
         assert!(normalize_user_url("ipc.localhost").is_err());
         assert!(parse_agent_url("http://asset.localhost/x").is_err());
+        assert!(parse_agent_url("http://pi-artifact.localhost/x").is_err());
         assert!(parse_agent_url("data:text/html,hi").is_err());
         assert!(parse_agent_url("example.com").is_err());
         assert!(parse_agent_url("https://example.com").is_ok());

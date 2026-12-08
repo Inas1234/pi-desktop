@@ -5,6 +5,7 @@ import { AlertTriangle, FolderOpen, Info, LoaderCircle, RefreshCw, Settings } fr
 import { LazyMotion, MotionConfig } from "motion/react";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { ArtifactsHost } from "@/components/artifacts-host";
 import { Composer } from "@/components/composer";
 import { Conversation } from "@/components/conversation";
 import { ExtensionDialog } from "@/components/extension-dialog";
@@ -273,6 +274,9 @@ export default function App() {
               <Suspense fallback={null}>
                 <BrowserPanel />
               </Suspense>
+            )}
+            {snapshot.environment?.compatible && project && runtime && (
+              <ArtifactsHost project={project} runtime={runtime} />
             )}
           </div>
           {snapshot.error && (

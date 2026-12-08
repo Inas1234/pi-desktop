@@ -4,6 +4,7 @@ mod account_commands;
 mod accounts;
 mod attachments;
 mod browser;
+mod artifacts;
 mod catalog;
 mod chat_export;
 mod chat_marks;
@@ -66,6 +67,8 @@ pub fn run() {
     let setup_manager = manager.clone();
     let shell_manager = manager.clone();
     let shutdown_manager = manager.clone();
+    let artifact_store = Arc::new(artifacts::ArtifactStore::default());
+    let protocol_store = artifact_store.clone();
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -82,6 +85,10 @@ pub fn run() {
             packages,
             connectors,
             terminals,
+        })
+        .manage(artifact_store)
+        .register_uri_scheme_protocol(artifacts::PROTOCOL, move |_context, request| {
+            protocol_store.respond(request.uri().path())
         })
         .setup(move |app| {
             setup_manager.start_idle_reaper();
@@ -162,6 +169,11 @@ pub fn run() {
             commands::close_terminal,
             commands::browser_subscribe,
             commands::browser_command,
+            artifacts::commands::stage_artifact,
+            artifacts::commands::release_artifact,
+            artifacts::commands::read_artifact_file,
+            artifacts::commands::save_artifact,
+            artifacts::commands::open_artifact_external,
         ]))
         .build(tauri::generate_context!())
         .expect("error while building Pi Desktop");
