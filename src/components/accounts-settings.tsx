@@ -1,4 +1,4 @@
-import { KeyRound, LoaderCircle, LogIn, Pencil, Plus, Star, Trash2, UserRound } from "lucide-react";
+import { KeyRound, LoaderCircle, LogIn, Plus, TriangleAlert, UserRound } from "lucide-react";
 import { useEffect, useId, useRef, useState } from "react";
 
 import { accountStatusLabel } from "@/components/account-picker";
@@ -21,6 +21,7 @@ export function AccountsSettings() {
   const [editing, setEditing] = useState<Editing>(null);
   const [draft, setDraft] = useState("");
   const editInput = useRef<HTMLInputElement>(null);
+  const editInputId = useId();
 
   useEffect(() => {
     if (editing) editInput.current?.focus();
@@ -58,8 +59,13 @@ export function AccountsSettings() {
             chat with Ctrl+L. Subscription logins run through Pi's own sign-in.
           </p>
         </div>
-        <Button size="sm" variant="ghost" onClick={() => setAdding((value) => !value)}>
-          <Plus size={13} /> Add account
+        <Button
+          size="sm"
+          variant="ghost"
+          aria-expanded={adding}
+          onClick={() => setAdding((value) => !value)}
+        >
+          <Plus size={13} aria-hidden="true" /> Add account
         </Button>
       </div>
 
@@ -77,46 +83,84 @@ export function AccountsSettings() {
           const isDefault = data.defaultAccountId === account.id;
           const editingThis = editing?.accountId === account.id;
           const pending = Boolean(signingIn[account.id]);
+          const needsSignIn = accountNeedsSignIn(account);
+          const isKey = account.kind === "api_key";
           return (
-            <div className="provider-row account-settings-row" key={account.id}>
+            <div
+              className="provider-row account-settings-row"
+              data-default={isDefault}
+              data-attention={needsSignIn}
+              key={account.id}
+            >
               <div className="provider-summary">
-                <span className="provider-icon">
-                  {account.kind === "api_key" ? <KeyRound size={13} /> : <UserRound size={13} />}
+                <span className="provider-icon" aria-hidden="true">
+                  {isKey ? <KeyRound size={13} /> : <UserRound size={13} />}
                 </span>
                 <span>
                   <strong>
-                    {account.label}
+                    <span className="account-name">{account.label}</span>
                     {isDefault && <span className="account-default-badge">default</span>}
                   </strong>
                   <small>
                     {account.providerName ?? "Pi's own login and the provider keys below"}
-                    {account.kind === "pi_login" && " · subscription"}
-                    {account.kind === "api_key" && " · API key"}
+                    {account.kind === "pi_login" && ", subscription"}
+                    {isKey && ", API key"}
                   </small>
                 </span>
                 <span
                   className="account-status"
-                  data-status={account.status}
+                  data-status={pending ? "pending" : account.status}
                   title={account.statusDetail ?? undefined}
                 >
                   {pending ? "Signing in…" : accountStatusLabel(account)}
                 </span>
               </div>
-              {accountNeedsSignIn(account) && account.statusDetail && (
-                <p className="account-attention">{account.statusDetail}</p>
+              {needsSignIn && (
+                <div className="account-attention">
+                  <p>
+                    <TriangleAlert size={12} aria-hidden="true" />
+                    <span>{account.statusDetail ?? attentionFallback(account)}</span>
+                  </p>
+                  {isKey ? (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      onClick={() => startEditing(account.id, "key")}
+                    >
+                      <KeyRound size={13} aria-hidden="true" /> Add key
+                    </Button>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="primary"
+                      disabled={pending}
+                      onClick={() => void accountsStore.signIn(account.id)}
+                    >
+                      {pending ? (
+                        <LoaderCircle className="spin" size={13} aria-hidden="true" />
+                      ) : (
+                        <LogIn size={13} aria-hidden="true" />
+                      )}
+                      Sign in
+                    </Button>
+                  )}
+                </div>
               )}
               {editingThis && (
                 <form
-                  className="credential-editor"
+                  className="account-inline-editor"
                   onSubmit={(event) => {
                     event.preventDefault();
                     void commitEdit(account);
                   }}
                 >
+                  <label htmlFor={editInputId}>
+                    {editing.mode === "rename" ? "Name" : "New API key"}
+                  </label>
                   <input
+                    id={editInputId}
                     className="field-input"
                     ref={editInput}
-                    aria-label={editing.mode === "rename" ? "Account name" : "New API key"}
                     type={editing.mode === "key" ? "password" : "text"}
                     autoComplete="off"
                     maxLength={editing.mode === "rename" ? 64 : undefined}
@@ -146,14 +190,14 @@ export function AccountsSettings() {
                 </form>
               )}
               <div className="account-actions">
-                {account.kind !== "api_key" && (
+                {!isKey && !needsSignIn && (
                   <Button
                     size="sm"
-                    variant={accountNeedsSignIn(account) ? "primary" : "ghost"}
+                    variant="ghost"
                     disabled={pending}
                     onClick={() => void accountsStore.signIn(account.id)}
                   >
-                    {pending ? <LoaderCircle className="spin" size={13} /> : <LogIn size={13} />}
+                    {pending && <LoaderCircle className="spin" size={13} aria-hidden="true" />}
                     {account.kind === "pi_default"
                       ? "Pi login"
                       : account.status === "signed_in"
@@ -161,9 +205,9 @@ export function AccountsSettings() {
                         : "Sign in"}
                   </Button>
                 )}
-                {account.kind === "api_key" && (
+                {isKey && !needsSignIn && (
                   <Button size="sm" variant="ghost" onClick={() => startEditing(account.id, "key")}>
-                    <KeyRound size={13} /> Replace key
+                    Replace key
                   </Button>
                 )}
                 {account.id !== PI_DEFAULT_ACCOUNT_ID && (
@@ -172,7 +216,7 @@ export function AccountsSettings() {
                     variant="ghost"
                     onClick={() => startEditing(account.id, "rename", account.label)}
                   >
-                    <Pencil size={13} /> Rename
+                    Rename
                   </Button>
                 )}
                 {!isDefault && (
@@ -181,12 +225,12 @@ export function AccountsSettings() {
                     variant="ghost"
                     onClick={() => void accountsStore.setDefault(account.id)}
                   >
-                    <Star size={13} /> Make default
+                    Make default
                   </Button>
                 )}
                 {account.id !== PI_DEFAULT_ACCOUNT_ID && (
                   <Button
-                    className="danger-text"
+                    className="account-remove"
                     size="sm"
                     variant="ghost"
                     onClick={() => {
@@ -198,7 +242,7 @@ export function AccountsSettings() {
                         void accountsStore.remove(account.id);
                     }}
                   >
-                    <Trash2 size={13} /> Remove
+                    Remove
                   </Button>
                 )}
               </div>
@@ -208,6 +252,12 @@ export function AccountsSettings() {
       </div>
     </section>
   );
+}
+
+function attentionFallback(account: AccountView): string {
+  if (account.kind === "api_key") return "No key is stored for this account.";
+  if (account.status === "expired") return "This login has expired. Sign in again to use it.";
+  return "Not signed in yet.";
 }
 
 function AddAccountForm({
@@ -226,6 +276,7 @@ function AddAccountForm({
   const [saving, setSaving] = useState(false);
   const labelId = useId();
   const providerId = useId();
+  const secretId = useId();
   const options = kind === "pi_login" ? loginProviders : keyProviders;
 
   function chooseKind(next: NewAccountRequest["kind"]) {
@@ -238,7 +289,7 @@ function AddAccountForm({
 
   return (
     <form
-      className="credential-editor account-add-form"
+      className="account-add-form"
       onSubmit={async (event) => {
         event.preventDefault();
         if (!canSave || saving) return;
@@ -252,22 +303,27 @@ function AddAccountForm({
         if (added) onDone();
       }}
     >
-      <fieldset className="theme-segment account-kind" aria-label="Account type">
-        <button
-          type="button"
-          data-active={kind === "pi_login"}
-          onClick={() => chooseKind("pi_login")}
-        >
-          subscription
-        </button>
-        <button
-          type="button"
-          data-active={kind === "api_key"}
-          onClick={() => chooseKind("api_key")}
-        >
-          api key
-        </button>
-      </fieldset>
+      <div className="account-field">
+        <span aria-hidden="true">Type</span>
+        <fieldset className="theme-segment account-kind" aria-label="Account type">
+          <button
+            type="button"
+            data-active={kind === "pi_login"}
+            aria-pressed={kind === "pi_login"}
+            onClick={() => chooseKind("pi_login")}
+          >
+            Subscription
+          </button>
+          <button
+            type="button"
+            data-active={kind === "api_key"}
+            aria-pressed={kind === "api_key"}
+            onClick={() => chooseKind("api_key")}
+          >
+            API key
+          </button>
+        </fieldset>
+      </div>
       <label className="account-field" htmlFor={providerId}>
         <span>Provider</span>
         <select
@@ -295,28 +351,31 @@ function AddAccountForm({
         />
       </label>
       {kind === "api_key" ? (
-        <input
-          className="field-input"
-          type="password"
-          aria-label="API key"
-          autoComplete="off"
-          value={secret}
-          placeholder="Paste API key"
-          onChange={(event) => setSecret(event.target.value)}
-        />
+        <label className="account-field" htmlFor={secretId}>
+          <span>API key</span>
+          <input
+            id={secretId}
+            className="field-input"
+            type="password"
+            autoComplete="off"
+            value={secret}
+            placeholder="Paste API key"
+            onChange={(event) => setSecret(event.target.value)}
+          />
+        </label>
       ) : (
-        <p>
+        <p className="account-form-hint">
           Pi opens in a new window. Type the <code>/login</code> command it shows, finish in your
           browser, then type <code>/quit</code>. Status updates when the window closes.
         </p>
       )}
-      <div>
-        <Button size="sm" variant="primary" type="submit" disabled={!canSave || saving}>
-          {saving && <LoaderCircle className="spin" size={13} />}
-          {kind === "pi_login" ? "Add and sign in" : "Save account"}
-        </Button>
+      <div className="account-form-actions">
         <Button size="sm" variant="ghost" type="button" onClick={onDone}>
           Cancel
+        </Button>
+        <Button size="sm" variant="primary" type="submit" disabled={!canSave || saving}>
+          {saving && <LoaderCircle className="spin" size={13} aria-hidden="true" />}
+          {kind === "pi_login" ? "Add and sign in" : "Save account"}
         </Button>
       </div>
     </form>

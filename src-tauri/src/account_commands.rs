@@ -13,7 +13,7 @@ use crate::{
     commands::AppState,
     config::ConfigStore,
     credentials::pi_agent_dir,
-    diagnostics::resolve_pi,
+    diagnostics::require_pi,
     error::{AppError, AppResult},
     manager::ProjectManager,
 };
@@ -195,8 +195,7 @@ pub async fn start_account_login(
     state: State<'_, AppState>,
 ) -> AppResult<AccountsState> {
     let manager = &state.manager;
-    let pi = resolve_pi(manager.config.settings().pi_path)
-        .ok_or_else(|| AppError::Message("Pi is not installed".into()))?;
+    let pi = require_pi(manager.config.settings().pi_path)?;
     let accounts = manager.config.accounts();
     let _guard = LoginGuard::acquire(&account_id)?;
     if account_id == PI_DEFAULT_ACCOUNT_ID {

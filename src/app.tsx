@@ -12,6 +12,7 @@ import { TitleBar } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { desktop } from "@/lib/bridge";
+import { setupHeadline } from "@/lib/runtime";
 import { appStore, useAppStore } from "@/stores/app-store";
 
 const SettingsDialog = lazy(() =>
@@ -88,7 +89,7 @@ export default function App() {
               {!snapshot.environment?.compatible ? (
                 <div className="setup-state">
                   <span className="setup-marker">[!]</span>
-                  <h1>pi runtime not found</h1>
+                  <h1>{setupHeadline(snapshot.environment)}</h1>
                   <p>{snapshot.environment?.message ?? "Pi could not be diagnosed."}</p>
                   <code>pnpm add -g @earendil-works/pi-coding-agent</code>
                   <div>

@@ -90,6 +90,7 @@ There is no embedded Node backend and no second conversation database.
 ### Runtime and safety
 
 - Discover `pi.cmd`, validate Pi 0.80.x compatibility, and allow a manual path override.
+- Detect an oh-my-pi (`omp`) install and explain in Settings why it cannot be used yet.
 - Communicate through Pi's strict line-delimited JSON RPC mode.
 - Correlate responses by request ID and tolerate unknown future fields and events.
 - Coalesce streaming deltas at a maximum cadence of roughly 33 ms.
@@ -365,6 +366,13 @@ pi --version
 ```
 
 If needed, open Settings and provide the full path to `pi.cmd`.
+
+### Unsupported runtime: oh-my-pi
+
+Pi Desktop recognizes oh-my-pi (`@oh-my-pi/pi-coding-agent`, the `omp` command) but cannot drive
+it. Its RPC mode rejects the `--approve`/`--no-approve` project-trust flags, never sends
+`agent_settled`, has no `get_commands` catalog, and keeps logins in its own encrypted store.
+Install Pi 0.80.x alongside it, or choose `pi.cmd` in Settings.
 
 ### `link.exe` not found
 

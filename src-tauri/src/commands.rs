@@ -6,7 +6,6 @@ use uuid::Uuid;
 
 use crate::{
     credentials::pi_agent_dir,
-    diagnostics::resolve_pi,
     error::{AppError, AppResult},
     manager::ProjectManager,
     models::{
@@ -406,8 +405,7 @@ pub fn dismiss_notification(key: String, state: State<'_, AppState>) -> AppResul
 
 #[tauri::command]
 pub fn open_pi_login(state: State<'_, AppState>) -> AppResult<()> {
-    let pi = resolve_pi(state.manager.config.settings().pi_path)
-        .ok_or_else(|| AppError::Message("Pi is not installed".into()))?;
+    let pi = crate::diagnostics::require_pi(state.manager.config.settings().pi_path)?;
     let working_directory = pi_agent_dir();
     #[cfg(windows)]
     {

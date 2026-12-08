@@ -60,6 +60,8 @@ pub struct AppConfig {
 #[serde(rename_all = "camelCase")]
 pub struct PiEnvironmentReport {
     pub status: String,
+    /// `pi` or `oh-my-pi`.
+    pub runtime: String,
     pub path: Option<PathBuf>,
     pub version: Option<String>,
     pub compatible: bool,

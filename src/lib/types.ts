@@ -21,6 +21,8 @@ export interface ProjectRecord {
 
 export interface PiEnvironmentReport {
   status: string;
+  /** `pi` or `oh-my-pi`; absent from older backends. */
+  runtime?: string;
   path: string | null;
   version: string | null;
   compatible: boolean;

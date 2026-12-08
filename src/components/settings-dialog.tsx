@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { desktop } from "@/lib/bridge";
+import { runtimeHeadline, runtimeName } from "@/lib/runtime";
 import type { Theme } from "@/lib/types";
 import { appStore, useAppStore } from "@/stores/app-store";
 
@@ -101,9 +102,7 @@ export function SettingsDialog() {
                 {environment?.compatible ? <Check size={14} /> : "!"}
               </span>
               <span>
-                <strong>
-                  {environment?.compatible ? `Pi ${environment.version}` : "Pi needs attention"}
-                </strong>
+                <strong>{runtimeHeadline(environment)}</strong>
                 <small>{environment?.message}</small>
                 <code>{environment?.path ?? "Not found on PATH"}</code>
               </span>
@@ -296,7 +295,7 @@ export function SettingsDialog() {
                 onClick={() => {
                   const diagnostics = [
                     `Pi Desktop ${__APP_VERSION__}`,
-                    `Pi ${environment?.version ?? "not found"}`,
+                    `Runtime: ${runtimeName(environment)} ${environment?.version ?? "not found"}`,
                     `Runtime status: ${environment?.status ?? "unknown"}`,
                     `Compatible: ${environment?.compatible ? "yes" : "no"}`,
                   ].join("\n");

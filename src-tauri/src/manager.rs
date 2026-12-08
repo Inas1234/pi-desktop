@@ -25,7 +25,7 @@ use uuid::Uuid;
 use crate::{
     config::ConfigStore,
     credentials::CredentialStore,
-    diagnostics::{command_for, diagnose, resolve_pi},
+    diagnostics::{command_for, diagnose},
     error::{AppError, AppResult},
     models::{AppEvent, AppEventKind, PiEnvironmentReport, PromptImage},
     projection, sessions,
@@ -382,8 +382,7 @@ impl ProjectManager {
             .config
             .project(project_id)
             .ok_or(AppError::ProjectNotFound)?;
-        let pi_path = resolve_pi(self.config.settings().pi_path)
-            .ok_or_else(|| AppError::Message("Pi is not installed or configured".into()))?;
+        let pi_path = crate::diagnostics::require_pi(self.config.settings().pi_path)?;
 
         let mut base = command_for(&pi_path);
         base.current_dir(&project.path)

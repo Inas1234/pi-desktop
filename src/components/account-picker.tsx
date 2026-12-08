@@ -26,15 +26,17 @@ export function AccountModelLabel({ projectId, model }: { projectId: string; mod
     void accountsStore.ensureLoaded();
   }, []);
   const modelName = model?.name ?? model?.id ?? "Model";
+  const attention = Boolean(account && accountNeedsSignIn(account));
   return (
     <span className="account-model-label">
-      {switching && <LoaderCircle className="spin" size={11} />}
+      {switching && <LoaderCircle className="spin" size={11} aria-hidden="true" />}
       {account && account.kind !== "pi_default" && (
-        <span className="account-model-account" data-attention={accountNeedsSignIn(account)}>
+        <span className="account-model-account" data-attention={attention}>
           {account.label}
         </span>
       )}
-      <span>{modelName}</span>
+      {attention && <span className="sr-only">(sign in again)</span>}
+      <span className="account-model-name">{modelName}</span>
     </span>
   );
 }
@@ -62,7 +64,7 @@ export function AccountSwitcher({
       <h3>
         <span>Account</span>
         <button type="button" className="account-manage" onClick={onManage}>
-          <Settings2 size={12} /> Manage
+          <Settings2 size={11} aria-hidden="true" /> Manage accounts
         </button>
       </h3>
       <div className="account-switcher-list">
@@ -74,6 +76,7 @@ export function AccountSwitcher({
               type="button"
               className="account-row"
               data-active={selected}
+              data-pending={pending}
               aria-pressed={selected}
               disabled={Boolean(switchingTo) || (busy && !selected)}
               key={account.id}
@@ -86,6 +89,13 @@ export function AccountSwitcher({
                 if (!selected) void accountsStore.switchAccount(projectId, account.id);
               }}
             >
+              <span className="account-row-mark" aria-hidden="true">
+                {pending ? (
+                  <LoaderCircle className="spin" size={12} />
+                ) : (
+                  selected && <Check size={12} />
+                )}
+              </span>
               <span className="account-row-text">
                 <strong>{account.label}</strong>
                 <small>{account.providerName ?? "All configured providers"}</small>
@@ -93,15 +103,15 @@ export function AccountSwitcher({
               <span className="account-status" data-status={account.status}>
                 {accountStatusLabel(account)}
               </span>
-              {pending ? (
-                <LoaderCircle className="spin" size={13} />
-              ) : (
-                selected && <Check size={13} />
-              )}
             </button>
           );
         })}
       </div>
+      {busy && !switchingTo && data.accounts.length > 1 && (
+        <p className="account-switcher-note">
+          Pi is working. You can switch accounts when it finishes.
+        </p>
+      )}
     </section>
   );
 }

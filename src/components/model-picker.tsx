@@ -111,6 +111,7 @@ export function ModelPicker({
               className="picker-scope-toggle"
               onClick={() => setShowAllProviders((value) => !value)}
             >
+              <span aria-hidden="true">{showAllProviders ? "-" : "+"}</span>
               {showAllProviders
                 ? `Only ${account.providerName} models`
                 : "Show models from other providers"}
