@@ -34,20 +34,29 @@ export function MessageItem({
           </Collapsible.Content>
         </Collapsible.Root>
       )}
-      <div className="message-body">
-        {message.complete ? (
-          <div className="message-settled" data-settle={streamedHere.current}>
-            <Markdown fallback={<div className="streaming-text">{message.text}</div>}>
+      {(!message.complete || message.text || !message.error) && (
+        <div className="message-body">
+          {message.complete ? (
+            <div className="message-settled" data-settle={streamedHere.current}>
+              <Markdown fallback={<div className="streaming-text">{message.text}</div>}>
+                {message.text}
+              </Markdown>
+            </div>
+          ) : (
+            <div className="streaming-text">
               {message.text}
-            </Markdown>
-          </div>
-        ) : (
-          <div className="streaming-text">
-            {message.text}
-            <span className="stream-caret" />
-          </div>
-        )}
-      </div>
+              <span className="stream-caret" />
+            </div>
+          )}
+        </div>
+      )}
+      {message.error && (
+        <div className="message-error" role="alert">
+          <div className="message-error-title">[error] the turn failed</div>
+          <div className="message-error-text">{message.error}</div>
+          {message.errorHint && <div className="message-error-hint">{message.errorHint}</div>}
+        </div>
+      )}
       {message.complete && message.role === "assistant" && (
         <ArtifactPreviewButtons item={message} />
       )}

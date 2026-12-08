@@ -1087,6 +1087,31 @@ textarea {
   line-height: 1.7;
   overflow-wrap: anywhere;
 }
+.message-error {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  margin-top: 4px;
+  border-left: 2px solid var(--error);
+  padding: 4px 10px;
+  font-size: 11px;
+  line-height: 1.6;
+}
+.message-body + .message-error {
+  margin-top: 10px;
+}
+.message-error-title {
+  color: var(--error);
+  font-weight: 500;
+}
+.message-error-text {
+  color: var(--fg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.message-error-hint {
+  color: var(--muted);
+}
 .message[data-role="user"] {
   display: block;
 }

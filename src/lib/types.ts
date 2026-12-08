@@ -128,6 +128,10 @@ export interface MessageItem {
   reasoning: string;
   complete: boolean;
   timestamp?: number | string;
+  /** Bounded, untrusted provider error for a turn Pi stopped with `stopReason: "error"`. */
+  error?: string;
+  /** Recovery hint shown with `error`, such as running /login after an auth failure. */
+  errorHint?: string;
 }
 
 export interface ToolItem {
