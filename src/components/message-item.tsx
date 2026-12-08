@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import * as m from "motion/react-m";
 import { lazy, Suspense } from "react";
 
+import { ArtifactPreviewButtons } from "@/components/artifacts-host";
 import type { MessageItem as Message } from "@/lib/types";
 
 const MarkdownBody = lazy(() =>
@@ -47,6 +48,9 @@ export function MessageItem({
           </div>
         )}
       </div>
+      {message.complete && message.role === "assistant" && (
+        <ArtifactPreviewButtons item={message} />
+      )}
     </m.article>
   );
 }

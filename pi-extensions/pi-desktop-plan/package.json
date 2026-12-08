@@ -1,0 +1,20 @@
+{
+  "name": "pi-desktop-plan",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Adds a todo_write tool so Pi Desktop can show the agent's plan as a live checklist.",
+  "license": "MIT",
+  "keywords": [
+    "pi-package"
+  ],
+  "peerDependencies": {
+    "@earendil-works/pi-ai": "*",
+    "@earendil-works/pi-coding-agent": "*",
+    "typebox": "*"
+  },
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}

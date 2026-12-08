@@ -1,5 +1,6 @@
 #![cfg_attr(not(feature = "desktop"), allow(dead_code))]
 
+mod artifacts;
 mod catalog;
 mod commands;
 mod config;
@@ -41,12 +42,18 @@ pub fn run() {
     let manager = ProjectManager::new(config, credentials);
     let setup_manager = manager.clone();
     let shutdown_manager = manager.clone();
+    let artifact_store = Arc::new(artifacts::ArtifactStore::default());
+    let protocol_store = artifact_store.clone();
 
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_window_state::Builder::default().build())
         .manage(AppState { manager, packages })
+        .manage(artifact_store)
+        .register_uri_scheme_protocol(artifacts::PROTOCOL, move |_context, request| {
+            protocol_store.respond(request.uri().path())
+        })
         .setup(move |_| {
             setup_manager.start_idle_reaper();
             Ok(())
@@ -87,6 +94,11 @@ pub fn run() {
             commands::cancel_pi_package_operation,
             commands::reload_pi_resources,
             commands::open_pi_package_config,
+            artifacts::commands::stage_artifact,
+            artifacts::commands::release_artifact,
+            artifacts::commands::read_artifact_file,
+            artifacts::commands::save_artifact,
+            artifacts::commands::open_artifact_external,
         ])
         .build(tauri::generate_context!())
         .expect("error while building Pi Desktop");

@@ -1,6 +1,7 @@
 import * as m from "motion/react-m";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 
+import { ArtifactPreviewButtons } from "@/components/artifacts-host";
 import { StructuredData } from "@/components/structured-data";
 import { SubagentCard } from "@/components/subagent-card";
 import { subagentGroupFromTool } from "@/lib/subagents";
@@ -82,6 +83,7 @@ function GenericToolCard({ tool }: { tool: ToolItem }) {
           {tool.status === "running" ? "running" : tool.status === "success" ? "done" : "error"}
         </span>
       </button>
+      <ArtifactPreviewButtons item={tool} />
       {expanded && (
         <div className="tool-content">
           {tool.output ? (

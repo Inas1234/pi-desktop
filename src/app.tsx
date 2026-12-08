@@ -3,6 +3,7 @@ import { AlertTriangle, FolderOpen, LoaderCircle, RefreshCw, Settings } from "lu
 import { LazyMotion, MotionConfig } from "motion/react";
 import { lazy, Suspense, useEffect, useState } from "react";
 
+import { ArtifactsHost } from "@/components/artifacts-host";
 import { Composer } from "@/components/composer";
 import { Conversation } from "@/components/conversation";
 import { ExtensionDialog } from "@/components/extension-dialog";
@@ -163,6 +164,9 @@ export default function App() {
                 </>
               )}
             </main>
+            {snapshot.environment?.compatible && project && runtime && (
+              <ArtifactsHost project={project} runtime={runtime} />
+            )}
           </div>
           {snapshot.error && (
             <button type="button" className="app-toast error" onClick={() => appStore.clearError()}>

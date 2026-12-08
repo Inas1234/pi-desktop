@@ -3013,3 +3013,489 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ── Artifacts panel ──────────────────────────────────────────────────────────
+   Right-side preview panel (artifacts-host.tsx, artifacts-panel.tsx).
+   Text here uses --fg or --muted only: --faint fails 4.5:1 on --surface.
+   Nothing in this section animates on mount, because the panel can open on
+   its own while a reply is still streaming. */
+.artifacts-panel {
+  display: flex;
+  width: clamp(340px, 42vw, 760px);
+  min-width: 0;
+  flex: none;
+  flex-direction: column;
+  isolation: isolate;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+.artifacts-panel button:enabled,
+.artifacts-panel select,
+.artifact-open {
+  cursor: pointer;
+}
+
+/* Header: same 36px band as .workspace-header so the two hairlines meet. */
+.artifacts-header {
+  display: flex;
+  height: 36px;
+  flex: none;
+  align-items: stretch;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border);
+  padding: 0 6px 0 2px;
+  background: var(--canvas);
+}
+.artifacts-header > button {
+  align-self: center;
+}
+.artifacts-tabs {
+  display: flex;
+  /* Lets the selected tab's underline sit on the header hairline. */
+  margin-bottom: -1px;
+}
+.artifacts-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  padding: 0 10px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 10px;
+  font-weight: 500;
+  transition: color 120ms ease-out;
+}
+.artifacts-tabs button:hover {
+  color: var(--fg);
+}
+.artifacts-tabs button:active {
+  background: var(--hover);
+}
+.artifacts-tabs button[aria-selected="true"] {
+  border-bottom-color: var(--fg);
+  color: var(--fg);
+}
+.artifacts-tab-count {
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.artifacts-tabs button:focus-visible,
+.artifact-mode button:focus-visible,
+.artifact-select select:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.artifacts-panel button:active:enabled:not([role="tab"]):not([aria-pressed="true"]) {
+  background: var(--border);
+}
+
+.artifacts-content {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* Picker: what is shown. Toolbar: how it is shown and what to do with it.
+   One hairline under the pair, not one per row. */
+.artifact-picker {
+  display: flex;
+  min-height: 32px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 8px 2px 12px;
+}
+.artifact-kind {
+  flex: none;
+  color: var(--muted);
+  font-size: 9px;
+}
+.artifact-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.artifact-select {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+}
+.artifact-select select {
+  width: 100%;
+  min-width: 0;
+  height: 24px;
+  appearance: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  padding: 0 24px 0 8px;
+  overflow: hidden;
+  color: var(--fg);
+  background: var(--surface);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: background-color 120ms ease-out;
+}
+.artifact-select select:hover {
+  background: var(--hover);
+}
+.artifact-select option {
+  color: var(--fg);
+  background: var(--surface);
+  font-weight: 400;
+}
+.artifact-select svg {
+  position: absolute;
+  right: 7px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.artifact-toolbar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding: 4px 6px 6px 12px;
+}
+.artifact-toolbar-group {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+.artifact-versions,
+.artifact-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.artifact-versions span {
+  min-width: 34px;
+  color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+/* Two-way view switch. The pressed side is filled, so state never rests on
+   color alone: the label names each side and the fill marks the active one. */
+.artifact-mode {
+  display: flex;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.artifact-mode button {
+  height: 22px;
+  border: 0;
+  padding: 0 8px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 9px;
+  font-weight: 500;
+  transition:
+    color 120ms ease-out,
+    background-color 120ms ease-out;
+}
+.artifact-mode button + button {
+  border-left: 1px solid var(--border);
+}
+.artifact-mode button:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.artifact-mode button[aria-pressed="true"] {
+  color: var(--canvas);
+  background: var(--fg);
+}
+
+.artifact-body {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden;
+}
+/* Pages assume a white canvas unless they say otherwise, as in a browser. */
+.artifact-frame {
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  border: 0;
+  background: #fff;
+}
+.artifact-source {
+  min-height: 0;
+  flex: 1;
+  margin: 0;
+  overflow: auto;
+  padding: 12px;
+  color: var(--fg);
+  background: var(--subtle);
+  font-family: inherit;
+  font-size: 11px;
+  line-height: 1.6;
+  tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.artifact-markdown {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 16px 20px 24px;
+}
+.artifact-markdown > * {
+  max-width: 76ch;
+}
+.artifact-source:focus-visible,
+.artifact-markdown:focus-visible,
+.plan-view:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+
+/* Loading, error and empty states share one text block shape. */
+.artifact-state,
+.artifact-empty {
+  padding: 16px 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.artifact-state {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.artifact-state > svg {
+  flex: none;
+  margin-top: 3px;
+}
+.artifact-state[data-tone="error"] {
+  color: var(--fg);
+}
+.artifact-state-mark {
+  flex: none;
+  color: var(--error);
+}
+.artifact-empty {
+  display: flex;
+  max-width: 52ch;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  overflow: auto;
+}
+.artifact-empty p {
+  margin: 0;
+}
+.artifact-empty .artifact-empty-title {
+  color: var(--fg);
+  font-size: 12px;
+  font-weight: 600;
+}
+.artifact-empty code {
+  border: 1px solid var(--border);
+  padding: 0 3px;
+  color: var(--fg);
+  background: var(--subtle);
+  font-family: inherit;
+  font-size: 10px;
+}
+.artifact-empty button {
+  margin-top: 4px;
+}
+.artifact-empty [role="status"] {
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+.artifact-footer {
+  display: flex;
+  max-height: 56px;
+  flex: none;
+  gap: 6px;
+  overflow: auto;
+  border-top: 1px solid var(--border);
+  padding: 6px 12px;
+  color: var(--muted);
+  background: var(--canvas);
+  font-size: 9px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.artifact-footer[data-tone="error"] {
+  color: var(--fg);
+}
+
+/* Transcript affordances: one quiet line under a finished reply, or a strip
+   inside a tool card. The label carries the action, the title trails muted. */
+.artifact-affordance {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 8px;
+}
+.artifact-open {
+  min-width: 0;
+  max-width: 100%;
+  height: 24px;
+  justify-content: flex-start;
+  border-color: var(--border);
+  padding: 0 8px;
+  color: var(--fg);
+}
+.artifact-open > svg {
+  flex: none;
+  color: var(--muted);
+}
+.artifact-open > span {
+  flex: none;
+}
+.artifact-open small {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: inherit;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.artifact-open:hover small,
+.artifact-open:hover > svg {
+  color: var(--fg);
+}
+.artifact-open:active {
+  background: var(--border);
+}
+/* Inside a tool card the card already draws the box, so the buttons lose
+   their own border and line up under the tool name. */
+.tool-card > .artifact-affordance {
+  gap: 0 4px;
+  margin: 0;
+  border-top: 1px solid var(--border);
+  padding: 2px 4px 2px 16px;
+}
+.tool-card > .artifact-affordance .artifact-open {
+  border-color: transparent;
+}
+
+/* Header toggle: the open panel is a held state, so show it as held. */
+.workspace-package-button[aria-pressed="true"] {
+  color: var(--fg);
+  background: var(--hover);
+}
+.workspace-package-button span {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Plan checklist. Marks reuse the tool cards' bracket notation. */
+.plan-view {
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  padding: 12px 12px 24px;
+}
+.plan-summary {
+  display: flex;
+  min-height: 16px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+}
+.plan-updating {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--info);
+}
+.plan-list {
+  display: flex;
+  max-width: 76ch;
+  flex-direction: column;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.plan-list li {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr);
+  column-gap: 8px;
+  padding: 4px 0;
+  color: var(--fg);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.plan-mark {
+  color: var(--muted);
+  white-space: pre;
+}
+.plan-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.plan-list li[data-status="completed"] .plan-mark {
+  color: var(--success);
+}
+.plan-list li[data-status="completed"] .plan-text {
+  color: var(--muted);
+}
+.plan-list li[data-status="in_progress"] .plan-mark {
+  color: var(--info);
+}
+.plan-list li[data-status="in_progress"] .plan-text {
+  font-weight: 600;
+}
+.plan-list li[data-status="cancelled"] .plan-text {
+  color: var(--muted);
+  text-decoration: line-through;
+}
+
+/* Narrow window: the panel stops taking a column and covers the conversation
+   instead. A strip of the conversation stays visible beside it down to 560px. */
+@media (max-width: 1000px) {
+  .artifacts-panel {
+    position: absolute;
+    top: var(--titlebar-height);
+    right: 0;
+    bottom: 0;
+    z-index: 30;
+    width: min(calc(100vw - 48px), 520px);
+  }
+}
+@media (max-width: 560px) {
+  .artifacts-panel {
+    width: 100vw;
+    border-left: 0;
+  }
+}
+@media (forced-colors: active) {
+  .artifact-mode button[aria-pressed="true"],
+  .artifacts-tabs button[aria-selected="true"] {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+}

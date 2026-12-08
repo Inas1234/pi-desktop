@@ -1,5 +1,6 @@
 import { Boxes } from "lucide-react";
 
+import { ArtifactsToggle } from "@/components/artifacts-host";
 import { Button } from "@/components/ui/button";
 import type { ProjectRuntime } from "@/lib/types";
 import { appStore } from "@/stores/app-store";
@@ -28,6 +29,7 @@ export function WorkspaceHeader({ runtime }: WorkspaceHeaderProps) {
       </div>
       <div className="workspace-header-actions">
         {runtime.state.isCompacting && <span className="compact-state">Compacting context…</span>}
+        <ArtifactsToggle runtime={runtime} />
         <Button
           className="workspace-package-button"
           variant="ghost"
