@@ -2,6 +2,25 @@
 
 All notable changes to Pi Desktop are documented here.
 
+## Unreleased
+
+### Added
+
+- Message actions: copy, edit and resend, retry the latest reply, and fork from a message through
+  Pi's own `fork`/`clone` RPC (a new Pi session; the original is kept). Export a chat to Markdown.
+- Native Windows notifications when a run finishes or Pi needs input while the window is in the
+  background, with a setting to turn them off.
+- Tray icon, a configurable global quick-entry hotkey (default `Ctrl+Alt+P`), and an optional
+  close/minimise-to-tray mode.
+- Paste or drag images into the composer, drop files as `@path` mentions, and fuzzy `@` completion
+  of project paths computed in Rust with a bounded walk.
+- Pin, rename, and archive chats; bounded, paged full-text search across a project's chats with no
+  persistent index.
+- View and edit project and global Pi context files (`AGENTS.md`, `CLAUDE.md`, `SYSTEM.md`) in the
+  app.
+- Keyboard shortcut overlay (`Ctrl+/`), `Ctrl+N` for a new chat, `Ctrl+Shift+F` to search chats,
+  Up-arrow prompt history, and per-chat draft persistence.
+
 ## 0.2.0 - 2026-07-25
 
 Second Windows preview focused on responsive multi-session work and lower startup latency.

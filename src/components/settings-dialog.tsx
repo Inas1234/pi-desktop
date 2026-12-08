@@ -4,6 +4,7 @@ import {
   Check,
   Copy,
   ExternalLink,
+  FileText,
   KeyRound,
   ShieldCheck,
   ShieldOff,
@@ -11,6 +12,7 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { DesktopSettings } from "@/components/desktop-settings";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -92,6 +94,8 @@ export function SettingsDialog() {
               </button>
             </div>
           </section>
+
+          <DesktopSettings settings={settings} />
 
           <section className="settings-section">
             <h3>Pi runtime</h3>
@@ -176,6 +180,21 @@ export function SettingsDialog() {
                   }}
                 >
                   <Boxes size={14} /> Manage packages
+                </Button>
+              </div>
+              <div className="setting-row">
+                <span>
+                  <strong>Project instructions</strong>
+                  <small>View and edit AGENTS.md and other context files Pi loads.</small>
+                </span>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    appStore.setSettingsOpen(false);
+                    appStore.setContextFilesOpen(true);
+                  }}
+                >
+                  <FileText size={14} /> Edit instructions
                 </Button>
               </div>
               <Button

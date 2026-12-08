@@ -12,6 +12,9 @@ describe("slash commands", () => {
       "settings",
       "login",
       "packages",
+      "export",
+      "instructions",
+      "shortcuts",
     ]);
   });
 

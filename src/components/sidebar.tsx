@@ -5,14 +5,15 @@ import {
   FolderPlus,
   LoaderCircle,
   MessageSquarePlus,
-  MoreHorizontal,
   Search,
   Settings,
   ShieldCheck,
   ShieldOff,
-  Trash2,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+
+import { SessionRow } from "@/components/session-row";
+import { SessionSearchResults } from "@/components/session-search-results";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -23,8 +24,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { desktop } from "@/lib/bridge";
-import type { SessionSummary } from "@/lib/types";
-import { relativeTime } from "@/lib/utils";
+import type { ChatMarks, SessionSummary } from "@/lib/types";
 import { appStore, useAppStore } from "@/stores/app-store";
 
 const INITIAL_SESSION_LIMIT = 8;
@@ -39,11 +39,46 @@ function sessionTitle(session: SessionSummary) {
   return session.name || session.preview || "New session";
 }
 
+function markKey(path: string) {
+  return path
+    .replaceAll("/", "\\")
+    .replace(/^\\\\\?\\/, "")
+    .toLowerCase();
+}
+
+/** Pinned chats first (keeping recency order), archived chats hidden unless shown. */
+export function organizeSessions(
+  sessions: SessionSummary[],
+  marks: ChatMarks | undefined,
+  showArchived: boolean,
+) {
+  const pinned = new Set((marks?.pinned ?? []).map(markKey));
+  const archived = new Set((marks?.archived ?? []).map(markKey));
+  const visible: SessionSummary[] = [];
+  const rest: SessionSummary[] = [];
+  let archivedCount = 0;
+  for (const session of sessions) {
+    const key = markKey(session.path);
+    if (archived.has(key)) {
+      archivedCount += 1;
+      if (!showArchived && !session.isActive) continue;
+    }
+    (pinned.has(key) ? visible : rest).push(session);
+  }
+  return {
+    sessions: [...visible, ...rest],
+    archivedCount,
+    isPinned: (session: SessionSummary) => pinned.has(markKey(session.path)),
+    isArchived: (session: SessionSummary) => archived.has(markKey(session.path)),
+  };
+}
+
 export function Sidebar() {
   const openSidebar = useAppStore((snapshot) => snapshot.sidebarOpen);
   const projects = useAppStore((snapshot) => snapshot.projects);
   const activeProjectId = useAppStore((snapshot) => snapshot.activeProjectId);
   const runtimes = useAppStore((snapshot) => snapshot.runtimes);
+  const chatMarks = useAppStore((snapshot) => snapshot.chatMarks);
   const activeProject = projects.find((project) => project.id === activeProjectId);
   const [query, setQuery] = useState("");
   const [pendingPath, setPendingPath] = useState<string | null>(null);
@@ -53,6 +88,18 @@ export function Sidebar() {
   const [sessionLimits, setSessionLimits] = useState<Record<string, number>>({});
   const [pendingDeletePath, setPendingDeletePath] = useState<string | null>(null);
   const [deletingSessionPath, setDeletingSessionPath] = useState<string | null>(null);
+  const [messageSearch, setMessageSearch] = useState<string | null>(null);
+  const [showArchived, setShowArchived] = useState<Record<string, boolean>>({});
+  const searchInput = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    const focusSearch = () => {
+      if (!openSidebar) void appStore.toggleSidebar();
+      requestAnimationFrame(() => searchInput.current?.focus());
+    };
+    window.addEventListener("pi:search-chats", focusSearch);
+    return () => window.removeEventListener("pi:search-chats", focusSearch);
+  }, [openSidebar]);
 
   useEffect(() => {
     if (!activeProjectId) return;
@@ -140,12 +187,33 @@ export function Sidebar() {
           <label className="sidebar-search">
             <Search size={12} />
             <input
+              ref={searchInput}
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Search sessions"
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && query.trim().length >= 2) {
+                  event.preventDefault();
+                  setMessageSearch(query.trim());
+                }
+                if (event.key === "Escape") {
+                  setQuery("");
+                  setMessageSearch(null);
+                }
+              }}
+              placeholder="Search · Enter searches messages"
               aria-label="Search sessions"
+              title="Filter chat titles; press Enter to search message text"
             />
           </label>
+        )}
+
+        {messageSearch && activeProject && (
+          <SessionSearchResults
+            projectId={activeProject.id}
+            projectName={activeProject.name}
+            query={messageSearch}
+            onClose={() => setMessageSearch(null)}
+          />
         )}
 
         <div className="project-list">
@@ -160,7 +228,12 @@ export function Sidebar() {
           {projects.map((project) => {
             const runtime = runtimes[project.id];
             const expanded = expandedProjectIds.has(project.id);
-            const filteredSessions = (runtime?.sessions ?? []).filter((session) =>
+            const organized = organizeSessions(
+              runtime?.sessions ?? [],
+              chatMarks?.[project.id],
+              Boolean(showArchived[project.id] || query.trim()),
+            );
+            const filteredSessions = organized.sessions.filter((session) =>
               matchesSession(session, query),
             );
             const limit = sessionLimits[project.id] ?? INITIAL_SESSION_LIMIT;
@@ -268,71 +341,23 @@ export function Sidebar() {
                           ? "running"
                           : runtime?.sessionActivity[session.id];
                       return (
-                        <div
-                          className="session-row"
-                          data-active={selected}
-                          data-activity={activity}
+                        <SessionRow
                           key={session.path}
-                        >
-                          <button
-                            type="button"
-                            className="session-row-open"
-                            aria-label={`Open session ${title}`}
-                            disabled={sessionChanging}
-                            onClick={() => void openSession(project.id, session.path)}
-                          >
-                            <span className="session-prefix">
-                              {selected
-                                ? ">"
-                                : activity === "attention"
-                                  ? "!"
-                                  : activity
-                                    ? "●"
-                                    : "·"}
-                            </span>
-                            <strong>{title}</strong>
-                            <time>{relativeTime(session.updatedAt)}</time>
-                          </button>
-                          {!session.isActive &&
-                            (pendingDeletePath === session.path ? (
-                              <div className="session-delete-actions">
-                                <button
-                                  type="button"
-                                  className="session-delete-confirm"
-                                  aria-label={`Move ${title} to Recycle Bin`}
-                                  title="Move to Recycle Bin"
-                                  disabled={deletingSessionPath === session.path}
-                                  onClick={() => void trashSession(project.id, session.path)}
-                                >
-                                  {deletingSessionPath === session.path ? (
-                                    <LoaderCircle className="spin" size={12} />
-                                  ) : (
-                                    <Trash2 size={12} />
-                                  )}
-                                </button>
-                                <button
-                                  type="button"
-                                  className="session-delete-cancel"
-                                  aria-label={`Cancel deleting ${title}`}
-                                  title="Cancel"
-                                  disabled={deletingSessionPath === session.path}
-                                  onClick={() => setPendingDeletePath(null)}
-                                >
-                                  &times;
-                                </button>
-                              </div>
-                            ) : (
-                              <button
-                                type="button"
-                                className="session-more"
-                                aria-label={`Delete session ${title}`}
-                                title="Delete session"
-                                onClick={() => setPendingDeletePath(session.path)}
-                              >
-                                <MoreHorizontal size={13} />
-                              </button>
-                            ))}
-                        </div>
+                          projectId={project.id}
+                          session={session}
+                          title={title}
+                          selected={selected}
+                          activity={activity}
+                          sessionChanging={sessionChanging}
+                          pinned={organized.isPinned(session)}
+                          archived={organized.isArchived(session)}
+                          confirmingDelete={pendingDeletePath === session.path}
+                          deleting={deletingSessionPath === session.path}
+                          onOpen={() => void openSession(project.id, session.path)}
+                          onRequestDelete={() => setPendingDeletePath(session.path)}
+                          onCancelDelete={() => setPendingDeletePath(null)}
+                          onConfirmDelete={() => void trashSession(project.id, session.path)}
+                        />
                       );
                     })}
 
@@ -348,6 +373,23 @@ export function Sidebar() {
                         }
                       >
                         Show {Math.min(INITIAL_SESSION_LIMIT, filteredSessions.length - limit)} more
+                      </button>
+                    )}
+
+                    {organized.archivedCount > 0 && !query.trim() && (
+                      <button
+                        type="button"
+                        className="session-more-results"
+                        onClick={() =>
+                          setShowArchived((current) => ({
+                            ...current,
+                            [project.id]: !current[project.id],
+                          }))
+                        }
+                      >
+                        {showArchived[project.id]
+                          ? "Hide archived"
+                          : `Show archived (${organized.archivedCount})`}
                       </button>
                     )}
                   </div>

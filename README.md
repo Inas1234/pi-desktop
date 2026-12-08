@@ -21,6 +21,11 @@ There is no embedded Node backend and no second conversation database.
 - Run one lazily started Pi RPC process for the selected chat, with up to three bounded detached
   processes only while other chats in that project are still working.
 - Browse, search, create, open, rename, and recycle Pi's existing JSONL sessions.
+- Pin and archive chats from each row's actions menu; pinned chats stay at the top and archived
+  chats hide behind a **Show archived** toggle. Marks are non-secret app state; Pi's files are not
+  changed.
+- Press Enter in the sidebar search to search message text across the project's chats. Rust scans
+  session files newest first in bounded pages and keeps no permanent index.
 - Open or create another chat immediately without aborting the current run; active background chats
   remain visible through compact sidebar activity markers and can be reopened in place.
 - Select settled sessions immediately while their bounded transcript and live Pi state reconcile in
@@ -41,11 +46,19 @@ There is no embedded Node backend and no second conversation database.
 - Show queue state, context usage, active model, thinking level, and connection state.
 - Send prompts, steer an active run, queue a follow-up, attach images, or abort work.
 - Recover once from an unexpected Pi process exit and request a frontend resync when needed.
+- Hover a message to copy it, edit and resend a prompt, retry the latest reply, or fork the chat
+  from that point. Edit, retry, and fork use Pi's own `fork`/`clone` RPC, so they create a new Pi
+  session file and keep the original chat intact.
+- Export a chat to Markdown from its row menu or `/export`.
+- Paste or drag images into the composer to attach them; dropped non-image files become
+  `@path` mentions. Type `@` to fuzzy-complete project file paths (bounded walk in Rust).
+- Recall earlier prompts with Up on an empty composer; unsent drafts are kept per chat.
 
 ### Commands and Pi extensions
 
 - Type `/` in the composer to open slash-command autocomplete.
-- Use desktop commands: `/new`, `/model`, `/settings`, `/login`, and `/packages`.
+- Use desktop commands: `/new`, `/model`, `/settings`, `/login`, `/packages`, `/export`,
+  `/instructions`, and `/shortcuts`.
 - Retrieve Pi's complete command catalog when supported, preserving CLI order and metadata, and
   merge extension commands, prompt templates, skills, and Desktop actions into one autocomplete.
 - Label terminal-only Pi commands and prevent unsupported slash syntax from being sent as a model
@@ -78,6 +91,13 @@ There is no embedded Node backend and no second conversation database.
 - Detect credentials already managed by Pi and report which source takes precedence.
 - Launch Pi's native login flow in an external terminal for OAuth and more complex providers.
 - Configure theme, reasoning visibility, Pi executable override, and idle timeout.
+- View and edit the project's `AGENTS.md`/`CLAUDE.md`, `.pi/SYSTEM.md`, parent context files, and
+  the global `~/.pi/agent/AGENTS.md` from **Settings → Project instructions** or `/instructions`,
+  then reload Pi to apply them.
+- Get a native Windows notification when a run finishes or Pi needs input while the window is in
+  the background (can be turned off in Settings).
+- Use the tray icon and a configurable global quick-entry hotkey (default `Ctrl+Alt+P`) to send
+  a prompt from anywhere. Optionally close or minimise to the tray instead of quitting.
 - Restore window state and respect the operating system's reduced-motion preference.
 
 ### Runtime and safety
@@ -94,7 +114,7 @@ There is no embedded Node backend and no second conversation database.
 ## Deliberately out of scope for v1
 
 Pi Desktop does not currently include an embedded editor, terminal, file explorer, changes panel,
-session-tree navigator, fork/clone UI, export workflow, or automatic Pi installer.
+in-place session-tree navigator, or automatic Pi installer.
 Those features should not be added at the expense of the chat-first workflow or idle resource use.
 
 ## Technology
@@ -166,12 +186,19 @@ trusted Authenticode signing identity.
 
 | Shortcut | Action |
 | --- | --- |
+| `Ctrl+N` | Start a new chat |
+| `Ctrl+/` | Show all keyboard shortcuts |
+| `Ctrl+,` | Open settings |
+| `Ctrl+Shift+F` | Search chats |
+| `Ctrl+Alt+P` | Quick entry from anywhere (configurable in Settings) |
 | `Enter` | Send a prompt, steer an active run, or complete a slash command |
 | `Alt+Enter` | Queue a follow-up |
 | `Shift+Enter` | Insert a newline |
 | `Escape` | Dismiss slash suggestions or abort the active run |
-| `Up` / `Down` | Move through slash-command suggestions |
-| `Tab` | Complete the selected slash command |
+| `Up` / `Down` | Move through slash-command or `@` suggestions; recall earlier prompts on an empty composer |
+| `Tab` | Complete the selected slash command or file mention |
+| `@` | Mention a project file |
+| `Ctrl+V` | Paste text or an image |
 | `Shift+Tab` | Cycle the thinking level |
 | `Ctrl+L` | Open the model picker |
 | `Ctrl+K` | Open the command palette |

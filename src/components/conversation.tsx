@@ -1,11 +1,13 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { ArrowDown, LoaderCircle, RotateCcw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { CustomMessage } from "@/components/custom-message";
+import { MessageActions } from "@/components/message-actions";
 import { MessageItem } from "@/components/message-item";
 import { ToolCard } from "@/components/tool-card";
 import { Button } from "@/components/ui/button";
+import { lastAssistantId } from "@/lib/message-actions";
 import type { ProjectRecord, ProjectRuntime } from "@/lib/types";
 import { appStore } from "@/stores/app-store";
 
@@ -31,6 +33,8 @@ export function Conversation({
         ? "New session queued — finishing the current response"
         : "Session switch queued — finishing the current response"
     : "Opening session";
+  const latestAssistantId = useMemo(() => lastAssistantId(runtime.messages), [runtime.messages]);
+  const idle = runtime.isSettled && !runtime.isStreaming && !sessionChanging;
   const virtualizer = useVirtualizer({
     count: runtime.messages.length,
     getScrollElement: () => parentRef.current,
@@ -135,7 +139,15 @@ export function Conversation({
                 style={{ transform: `translateY(${row.start}px)` }}
               >
                 {item.type === "message" && (
-                  <MessageItem message={item} showReasoning={showReasoning} />
+                  <>
+                    <MessageItem message={item} showReasoning={showReasoning} />
+                    <MessageActions
+                      projectId={project.id}
+                      message={item}
+                      isLastAssistant={item.id === latestAssistantId}
+                      idle={idle}
+                    />
+                  </>
                 )}
                 {item.type === "tool" && <ToolCard tool={item} />}
                 {item.type === "custom" && <CustomMessage message={item} />}

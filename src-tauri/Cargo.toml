@@ -27,6 +27,9 @@ desktop = [
   "dep:tauri-plugin-dialog",
   "dep:tauri-plugin-opener",
   "dep:tauri-plugin-window-state",
+  "dep:tauri-plugin-global-shortcut",
+  "dep:tauri-plugin-notification",
+  "tauri/tray-icon",
 ]
 
 [build-dependencies]
@@ -46,6 +49,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2.11", default-features = false, features = [] }
 tauri-plugin-dialog = { version = "2.7", optional = true }
+tauri-plugin-global-shortcut = { version = "2.3", optional = true }
+tauri-plugin-notification = { version = "2.4", optional = true }
 tauri-plugin-opener = { version = "2.5", optional = true }
 tauri-plugin-window-state = { version = "2.4", optional = true }
 tempfile = "3"

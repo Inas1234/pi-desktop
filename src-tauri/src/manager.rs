@@ -32,6 +32,10 @@ use crate::{
     windows_job::JobGuard,
 };
 
+mod qol;
+#[cfg_attr(not(feature = "desktop"), allow(unused_imports))]
+pub use qol::{Attention, AttentionHook, AttentionKind};
+
 const MAX_RPC_RECORD_BYTES: usize = 32 * 1024 * 1024;
 const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_IMAGES_PER_PROMPT: usize = 8;
@@ -134,6 +138,7 @@ pub struct ProjectManager {
     channel: ParkingRwLock<Option<Channel<AppEvent>>>,
     sequence: AtomicU64,
     crash_restarts: Mutex<HashMap<String, u64>>,
+    attention: ParkingRwLock<Option<AttentionHook>>,
 }
 
 impl ProjectManager {
@@ -146,6 +151,7 @@ impl ProjectManager {
             channel: ParkingRwLock::new(None),
             sequence: AtomicU64::new(1),
             crash_restarts: Mutex::new(HashMap::new()),
+            attention: ParkingRwLock::new(None),
         })
     }
 
@@ -1393,6 +1399,7 @@ async fn process_stdout_frame(
         return true;
     }
     update_runtime_state(runtime, &value);
+    manager.report_attention(project_id, &value);
     let request_timeout = extension_request_timeout(&value);
     if events.send(value).await.is_err() {
         return false;

@@ -24,6 +24,20 @@ pub struct AppSettings {
     pub pi_path: Option<PathBuf>,
     pub active_project_id: Option<String>,
     pub show_reasoning: bool,
+    #[serde(default = "default_true")]
+    pub notify_on_completion: bool,
+    #[serde(default)]
+    pub minimize_to_tray: bool,
+    #[serde(default = "default_quick_entry_shortcut")]
+    pub quick_entry_shortcut: String,
+}
+
+fn default_true() -> bool {
+    true
+}
+
+pub fn default_quick_entry_shortcut() -> String {
+    "Ctrl+Alt+P".into()
 }
 
 impl Default for AppSettings {
@@ -35,6 +49,9 @@ impl Default for AppSettings {
             pi_path: None,
             active_project_id: None,
             show_reasoning: true,
+            notify_on_completion: true,
+            minimize_to_tray: false,
+            quick_entry_shortcut: default_quick_entry_shortcut(),
         }
     }
 }
@@ -52,6 +69,8 @@ pub struct AppConfig {
     pub cached_command_catalogs: HashMap<String, Vec<Value>>,
     #[serde(default)]
     pub cached_session_summaries: HashMap<String, Vec<SessionSummary>>,
+    #[serde(default)]
+    pub chat_marks: HashMap<String, ChatMarks>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -95,6 +114,7 @@ pub struct BootstrapState {
     pub dismissed_notification_keys: Vec<String>,
     pub cached_command_catalogs: HashMap<String, Vec<Value>>,
     pub cached_session_summaries: HashMap<String, Vec<SessionSummary>>,
+    pub chat_marks: HashMap<String, ChatMarks>,
     pub startup_warning: Option<String>,
 }
 
@@ -269,4 +289,70 @@ pub struct SettingsPatch {
     pub pi_path: Option<Option<PathBuf>>,
     pub active_project_id: Option<Option<String>>,
     pub show_reasoning: Option<bool>,
+    pub notify_on_completion: Option<bool>,
+    pub minimize_to_tray: Option<bool>,
+    pub quick_entry_shortcut: Option<String>,
+}
+
+/// Desktop-only organisation for Pi-owned sessions. Pi has no pin or archive
+/// concept, so these marks live in app config keyed by session file path.
+#[derive(Debug, Clone, Serialize, Deserialize, Default, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ChatMarks {
+    #[serde(default)]
+    pub pinned: Vec<String>,
+    #[serde(default)]
+    pub archived: Vec<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ForkRequest {
+    pub entry_id: Option<String>,
+    pub text: Option<String>,
+    pub user_index_from_end: Option<usize>,
+    #[serde(default)]
+    pub clone_current: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ForkOutcome {
+    pub cancelled: bool,
+    pub text: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSearchHit {
+    pub id: String,
+    pub path: PathBuf,
+    pub name: Option<String>,
+    pub preview: Option<String>,
+    pub snippet: String,
+    pub match_count: usize,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSearchPage {
+    pub hits: Vec<SessionSearchHit>,
+    pub next_cursor: Option<usize>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct FileMention {
+    pub path: String,
+    pub is_dir: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextFile {
+    pub path: PathBuf,
+    pub label: String,
+    pub scope: String,
+    pub exists: bool,
 }
