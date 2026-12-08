@@ -4,6 +4,9 @@ import type {
   AppEvent,
   AppSettings,
   BootstrapState,
+  BrowserEvent,
+  BrowserSnapshot,
+  BrowserUiCommand,
   PackageCatalogPage,
   PackageCatalogQuery,
   PackageOperationRequest,
@@ -128,4 +131,12 @@ export const desktop = {
   getSettings: () => call<AppSettings>("get_settings"),
   updateSettings: (patch: Partial<AppSettings>) => call<AppSettings>("update_settings", { patch }),
   openPiLogin: () => call<void>("open_pi_login"),
+  async browserSubscribe(onEvent: (event: BrowserEvent) => void): Promise<BrowserSnapshot | null> {
+    if (!isTauri()) return null;
+    const channel = new Channel<BrowserEvent>();
+    channel.onmessage = onEvent;
+    return invoke<BrowserSnapshot>("browser_subscribe", { onEvent: channel });
+  },
+  browserCommand: (command: BrowserUiCommand) =>
+    call<BrowserSnapshot>("browser_command", { command }),
 };

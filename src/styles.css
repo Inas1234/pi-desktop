@@ -3013,3 +3013,191 @@ textarea {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---- Built-in browser pane ------------------------------------------------
+ * The page itself is a native WebView2 child webview positioned over
+ * .browser-viewport by Rust; nothing here should overlap that rectangle. */
+.browser-panel {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: none;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+.browser-panel[data-agent="active"] {
+  border-left-color: color-mix(in srgb, var(--info) 55%, var(--border));
+}
+.browser-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  z-index: 5;
+  width: 6px;
+  cursor: col-resize;
+  outline: none;
+}
+.browser-resize:hover,
+.browser-resize:focus-visible {
+  background: color-mix(in srgb, var(--ring) 35%, transparent);
+}
+.browser-tabs {
+  display: flex;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border);
+  padding: 0 4px;
+  scrollbar-width: none;
+}
+.browser-tab {
+  display: flex;
+  min-width: 0;
+  max-width: 180px;
+  height: 22px;
+  flex: 0 1 auto;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  color: var(--muted);
+}
+.browser-tab[data-active="true"] {
+  border-color: var(--border);
+  color: var(--fg);
+  background: var(--canvas);
+}
+.browser-tab > button {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  padding: 0 4px 0 7px;
+  color: inherit;
+  background: transparent;
+  font-size: 10px;
+  cursor: pointer;
+}
+.browser-tab > button:focus-visible,
+.browser-address:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.browser-tab-state {
+  color: var(--faint);
+}
+.browser-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-tab .browser-tab-close {
+  padding: 0 5px 0 2px;
+  color: var(--faint);
+}
+.browser-tab .browser-tab-close:hover {
+  color: var(--fg);
+}
+.browser-close {
+  margin-left: auto;
+}
+.browser-toolbar {
+  display: flex;
+  height: 34px;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 4px;
+}
+.browser-address {
+  min-width: 0;
+  height: 24px;
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  margin: 0 4px;
+  padding: 0 8px;
+  color: var(--fg);
+  background: var(--canvas);
+  font-size: 11px;
+  outline: none;
+}
+.browser-address::placeholder {
+  color: var(--faint);
+}
+.browser-agent {
+  display: flex;
+  min-width: 0;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  border-bottom: 1px solid var(--border);
+  padding: 5px 10px;
+  color: var(--info);
+  background: color-mix(in srgb, var(--info) 7%, var(--surface));
+  font-size: 10px;
+}
+.browser-agent-mark {
+  font-weight: 600;
+}
+.browser-agent code {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-notice {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 5px 10px;
+  color: var(--fg);
+  background: var(--subtle);
+  font-size: 10px;
+  text-align: left;
+  cursor: pointer;
+}
+.browser-notice[data-tone="error"] {
+  color: var(--error);
+}
+.browser-notice small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 8px;
+}
+.browser-viewport {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  background: var(--canvas);
+}
+.browser-empty {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 24px;
+  color: var(--muted);
+  text-align: center;
+  font-size: 11px;
+}
+.browser-empty p {
+  max-width: 320px;
+  margin: 0;
+  line-height: 1.5;
+}
+.browser-empty code {
+  color: var(--fg);
+}

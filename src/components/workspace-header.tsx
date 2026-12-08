@@ -1,14 +1,16 @@
-import { Boxes } from "lucide-react";
+import { Boxes, Globe } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { ProjectRuntime } from "@/lib/types";
 import { appStore } from "@/stores/app-store";
+import { browserStore, useBrowserStore } from "@/stores/browser-store";
 
 interface WorkspaceHeaderProps {
   runtime: ProjectRuntime;
 }
 
 export function WorkspaceHeader({ runtime }: WorkspaceHeaderProps) {
+  const browserOpen = useBrowserStore((value) => value.open);
   return (
     <div className="workspace-header">
       <div className="workspace-header-session">
@@ -38,6 +40,18 @@ export function WorkspaceHeader({ runtime }: WorkspaceHeaderProps) {
         >
           <Boxes size={13} />
           <span>Packages</span>
+        </Button>
+        <Button
+          className="workspace-package-button"
+          variant="ghost"
+          size="compact"
+          aria-label={browserOpen ? "Close browser" : "Open browser"}
+          aria-pressed={browserOpen}
+          title="Browser (Ctrl+Shift+B)"
+          onClick={() => void browserStore.togglePane()}
+        >
+          <Globe size={13} />
+          <span>Browser</span>
         </Button>
       </div>
     </div>

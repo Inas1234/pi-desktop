@@ -2,6 +2,15 @@
 
 All notable changes to Pi Desktop are documented here.
 
+## Unreleased
+
+### Added
+
+- Built-in browser pane (WebView2 child webview) with tabs, navigation, chat-link handling, and
+  local dev-server preview. Pi can drive it through the bundled `desktop-browser` extension
+  (`browser_navigate`, `browser_read`, `browser_screenshot`, `browser_click`, `browser_type`,
+  `browser_tabs`) over an authenticated loopback bridge.
+
 ## 0.2.0 - 2026-07-25
 
 Second Windows preview focused on responsive multi-session work and lower startup latency.

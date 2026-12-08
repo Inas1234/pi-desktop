@@ -12,6 +12,7 @@ import {
 import type { ProjectRecord, ProjectRuntime, ThinkingLevel } from "@/lib/types";
 import { compactNumber, fileName } from "@/lib/utils";
 import { appStore } from "@/stores/app-store";
+import { browserStore } from "@/stores/browser-store";
 
 const MAX_IMAGES_PER_PROMPT = 8;
 
@@ -119,6 +120,7 @@ export function Composer({
     if (command === "model") setModelOpen(true);
     if (command === "settings" || command === "login") appStore.setSettingsOpen(true);
     if (command === "packages") appStore.setPackagesOpen(true);
+    if (command === "browser") void browserStore.togglePane();
     return true;
   }
 

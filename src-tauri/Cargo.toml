@@ -24,9 +24,12 @@ required-features = ["desktop"]
 default = ["desktop"]
 desktop = [
   "tauri/wry",
+  "tauri/unstable",
   "dep:tauri-plugin-dialog",
   "dep:tauri-plugin-opener",
   "dep:tauri-plugin-window-state",
+  "dep:webview2-com",
+  "dep:windows-core",
 ]
 
 [build-dependencies]
@@ -59,6 +62,10 @@ which = "8"
 zeroize = "1"
 
 [target.'cfg(windows)'.dependencies]
+# Already in the dependency tree through wry; used directly for the browser
+# pane's DevTools-protocol calls (read, screenshot, input).
+webview2-com = { version = "0.38", optional = true }
+windows-core = { version = "0.61", optional = true }
 windows-sys = { version = "0.61", features = [
   "Win32_Foundation",
   "Win32_System_JobObjects",

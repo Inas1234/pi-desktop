@@ -71,7 +71,21 @@ There is no embedded Node backend and no second conversation database.
 - Quiesce only settled runtimes during mutations and restore exactly the previously running set,
   including after failure or cancellation. No package checks or updates run in the background.
 
-### Models, credentials, and settings
+### Built-in browser
+
+- Open the browser pane with the **Browser** button, `Ctrl+Shift+B`, or `/browser`. Plain clicks on
+  links in chat open there; `Ctrl`/`Shift`-click opens your system browser instead.
+- The pane has tabs (up to six), back/forward/reload/stop, an address bar that accepts URLs,
+  `localhost:5173`-style dev servers, or a search, and an "open in your browser" button.
+- Pages run in a native WebView2 child webview, not an iframe, so arbitrary sites work without
+  loosening the app's Content Security Policy. Webviews are created on first navigation and
+  destroyed when the pane closes, so a closed pane holds no browser memory.
+- Pi can drive the same pane through the bundled `desktop-browser` Pi extension, which adds
+  `browser_navigate`, `browser_read`, `browser_screenshot`, `browser_click`, `browser_type`, and
+  `browser_tabs` tools. When Pi acts, the pane opens and shows which project is driving it. These
+  are ordinary Pi tools, so Pi's normal tool behaviour and any approval extensions still apply.
+- Downloads are disabled in the pane; open the page in your browser to download files.
+
 
 - Select any model reported by Pi and change the active thinking level.
 - Store supported API keys in Windows Credential Manager.
@@ -89,6 +103,7 @@ There is no embedded Node backend and no second conversation database.
 - Keep bounded RPC records, image attachments, and stderr diagnostics.
 - Assign Pi and its child processes to a Windows Job Object for reliable cleanup.
 - Use a restrictive Tauri capability set and Content Security Policy.
+- Serve app commands and capabilities to the main webview only; browser-pane pages get no IPC.
 - Include no telemetry, analytics, or automatic updater.
 
 ## Deliberately out of scope for v1
@@ -176,6 +191,7 @@ trusted Authenticode signing identity.
 | `Ctrl+L` | Open the model picker |
 | `Ctrl+K` | Open the command palette |
 | `Ctrl+B` | Toggle the sidebar |
+| `Ctrl+Shift+B` | Open or close the built-in browser |
 
 ## Development commands
 
@@ -241,6 +257,18 @@ Pi CLI process (one selected chat plus at most three working background chats pe
   `-- Pi-owned JSONL sessions
 ```
 
+The built-in browser adds a second, independent path:
+
+```text
+Pi extension (desktop-browser, loaded with --extension)
+  |  one JSON line per TCP connection, 127.0.0.1 only, per-launch random token
+  v
+Rust browser bridge -> BrowserController -> WebView2 child webviews (DevTools protocol)
+  |  Channel<BrowserEvent>: tab snapshots and "agent is browsing" activity
+  v
+React browser pane (src/stores/browser-store.ts, src/components/browser-panel.tsx)
+```
+
 Rust is authoritative for process and protocol state. React consumes ordered events and immutable
 snapshots through a small `useSyncExternalStore` store. The renderer does not parse Pi stdout,
 manage child processes, or persist a duplicate transcript.
@@ -259,6 +287,8 @@ src/
 
 src-tauri/
   src/commands.rs          Public Tauri command handlers
+  src/browser/             Browser pane webviews, URL policy, and the agent loopback bridge
+  resources/pi-extensions/ Pi extension bundled with the app (browser tools)
   src/manager.rs           Pi processes, RPC, batching, recovery, idle reaper
   src/packages.rs          Pi-owned package listing, mutation, cancellation, and restart handling
   src/projection.rs        Bounded generic tool, custom-message, and extension projections
@@ -290,6 +320,24 @@ Simple API keys are stored as generic credentials under the `Pi Desktop` service
 Credential Manager and injected into child-process environment variables. Pi Desktop never writes
 or replaces `~/.pi/agent/auth.json`. If Pi already has credentials for a provider, Pi's own
 credential source takes precedence.
+
+## Built-in browser security and limits
+
+- The pane's child webviews load only `http`, `https`, and `about:blank`. The hosts Tauri serves the
+  app from (`tauri.localhost`, `ipc.localhost`, `asset.localhost`) are refused, the Tauri
+  capability is scoped to the `main` webview, and app commands from any other webview are rejected.
+- Popups open in the same tab. Downloads are refused.
+- The agent bridge listens on `127.0.0.1` with an OS-assigned port. Every request carries a random
+  token generated at launch and passed only to Pi processes the app spawns; the extension removes
+  it from the environment before tools run. Requests without the exact token, HTTP requests from web
+  pages, oversized lines (over 64 KiB), and slow senders (over 5 s) are rejected.
+- Agent limits: URLs up to 4096 characters (absolute `http`/`https` only), selectors up to 1000,
+  typed text up to 10,000, page text 20,000 characters by default and 50,000 at most, up to 40
+  links per read, JPEG screenshots of the visible viewport at most 1280 px on the longest side and
+  2 MiB encoded, navigation waits up to 30 s, scripts 10 s, screenshots 15 s, and any action 60 s.
+- The browser profile shares the app's WebView2 user data folder, so site sign-ins persist between
+  sessions. Agent actions use your signed-in sessions in the pane; close the pane or sign out of a
+  site if you do not want Pi to act there.
 
 ## Extension compatibility
 

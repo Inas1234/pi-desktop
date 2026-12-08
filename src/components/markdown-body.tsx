@@ -6,6 +6,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { Button } from "@/components/ui/button";
+import { browserStore } from "@/stores/browser-store";
 
 function Code({ className, children, ...props }: React.ComponentProps<"code">) {
   const [copied, setCopied] = useState(false);
@@ -59,7 +60,9 @@ export function MarkdownBody({ children }: { children: string }) {
                 if (!external) event.preventDefault();
                 else if (isTauri()) {
                   event.preventDefault();
-                  void openUrl(href);
+                  // Ctrl/Shift-click opens the system browser; plain clicks use the browser pane.
+                  if (event.ctrlKey || event.shiftKey || event.metaKey) void openUrl(href);
+                  else void browserStore.openUrl(href);
                 }
               }}
               {...props}

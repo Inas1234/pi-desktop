@@ -26,6 +26,11 @@ export const DESKTOP_SLASH_COMMANDS: readonly PiCommand[] = [
     description: "Install and manage Pi packages",
     source: "desktop",
   },
+  {
+    name: "browser",
+    description: "Open or close the built-in browser",
+    source: "desktop",
+  },
 ];
 
 export function matchingSlashCommands(
