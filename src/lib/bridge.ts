@@ -11,6 +11,9 @@ import type {
   ConnectorRecord,
   ChangesReport,
   FileDiff,
+  BrowserEvent,
+  BrowserSnapshot,
+  BrowserUiCommand,
   PackageCatalogPage,
   PackageCatalogQuery,
   PackageOperationRequest,
@@ -196,4 +199,12 @@ export const desktop = {
   resizeTerminal: (terminalId: string, cols: number, rows: number) =>
     call<void>("resize_terminal", { terminalId, cols, rows }),
   closeTerminal: (terminalId: string) => call<void>("close_terminal", { terminalId }),
+  async browserSubscribe(onEvent: (event: BrowserEvent) => void): Promise<BrowserSnapshot | null> {
+    if (!isTauri()) return null;
+    const channel = new Channel<BrowserEvent>();
+    channel.onmessage = onEvent;
+    return invoke<BrowserSnapshot>("browser_subscribe", { onEvent: channel });
+  },
+  browserCommand: (command: BrowserUiCommand) =>
+    call<BrowserSnapshot>("browser_command", { command }),
 };

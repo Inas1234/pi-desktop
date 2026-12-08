@@ -32,6 +32,9 @@
   "bundle": {
     "active": true,
     "targets": ["nsis"],
+    "resources": {
+      "resources/pi-extensions/desktop-browser/": "pi-extensions/desktop-browser/"
+    },
     "category": "DeveloperTool",
     "shortDescription": "A minimal desktop client for Pi",
     "longDescription": "A fast, minimal Windows desktop client for the Pi coding agent.",

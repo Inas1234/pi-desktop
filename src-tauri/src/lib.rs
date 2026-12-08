@@ -3,6 +3,7 @@
 mod account_commands;
 mod accounts;
 mod attachments;
+mod browser;
 mod catalog;
 mod chat_export;
 mod chat_marks;
@@ -85,9 +86,10 @@ pub fn run() {
         .setup(move |app| {
             setup_manager.start_idle_reaper();
             desktop_shell::setup(app, shell_manager.clone())?;
+            browser_setup(app);
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(main_webview_only(tauri::generate_handler![
             commands::initialize,
             commands::diagnose_pi,
             commands::add_project,
@@ -158,7 +160,9 @@ pub fn run() {
             commands::write_terminal,
             commands::resize_terminal,
             commands::close_terminal,
-        ])
+            commands::browser_subscribe,
+            commands::browser_command,
+        ]))
         .build(tauri::generate_context!())
         .expect("error while building Pi Desktop");
 
@@ -167,5 +171,69 @@ pub fn run() {
             shutdown_terminals.close_all();
             tauri::async_runtime::block_on(shutdown_manager.shutdown_all());
         }
+    });
+}
+
+/// App commands are only served to the app's own webviews: the main window and
+/// the quick-entry window. Browser-pane child webviews load untrusted pages and
+/// must never reach the command surface.
+#[cfg(feature = "desktop")]
+fn main_webview_only(
+    handler: impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static,
+) -> impl Fn(tauri::ipc::Invoke) -> bool + Send + Sync + 'static {
+    move |invoke| {
+        let label = invoke.message.webview_ref().label();
+        if label != "main" && label != desktop_shell::QUICK_ENTRY_WINDOW {
+            invoke
+                .resolver
+                .reject("Commands are not available to this webview");
+            return true;
+        }
+        handler(invoke)
+    }
+}
+
+/// Creates the browser controller and starts the loopback bridge used by the
+/// bundled Pi extension. Failure only disables agent browser tools.
+#[cfg(feature = "desktop")]
+fn browser_setup(app: &mut tauri::App) {
+    use tauri::Manager;
+
+    let controller = browser::controller::BrowserController::new(app.handle().clone());
+    app.manage(controller.clone());
+    let extension = app
+        .path()
+        .resolve(
+            "pi-extensions/desktop-browser/index.ts",
+            tauri::path::BaseDirectory::Resource,
+        )
+        .ok()
+        .map(|path| browser::strip_verbatim_prefix(&path))
+        .filter(|path| path.is_file());
+    let Some(extension) = extension else {
+        tracing::warn!(
+            "desktop-browser Pi extension was not found; agent browser tools are disabled"
+        );
+        return;
+    };
+    tauri::async_runtime::spawn(async move {
+        let bridge = match browser::bridge::Bridge::bind().await {
+            Ok(bridge) => bridge,
+            Err(error) => {
+                tracing::warn!("browser bridge unavailable: {error}");
+                return;
+            }
+        };
+        let Ok(address) = bridge.local_addr() else {
+            return;
+        };
+        browser::set_agent_launch(browser::AgentLaunch {
+            extension,
+            address: address.to_string(),
+            token: bridge.token().to_owned(),
+        });
+        bridge
+            .serve(Arc::new(browser::controller::AgentBrowser(controller)))
+            .await;
     });
 }

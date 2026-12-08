@@ -19,6 +19,7 @@ import { glideWorkspace } from "@/lib/motion";
 import { setupHeadline } from "@/lib/runtime";
 import { appStore, useAppStore } from "@/stores/app-store";
 import { terminalStore, useTerminalStore } from "@/stores/terminal-store";
+import { browserStore, useBrowserStore } from "@/stores/browser-store";
 
 const SettingsDialog = lazy(() =>
   import("@/components/settings-dialog").then((module) => ({ default: module.SettingsDialog })),
@@ -38,6 +39,9 @@ const ChangesPanel = lazy(() =>
   import("@/components/changes-panel").then((module) => ({ default: module.ChangesPanel })),
 );
 const TerminalPanel = lazy(() => import("@/components/terminal-panel"));
+const BrowserPanel = lazy(() =>
+  import("@/components/browser-panel").then((module) => ({ default: module.BrowserPanel })),
+);
 const PackageManagerDialog = lazy(() =>
   import("@/components/package-manager-dialog").then((module) => ({
     default: module.PackageManagerDialog,
@@ -48,6 +52,7 @@ export default function App() {
   const snapshot = useAppStore((value) => value);
   const [quickPath, setQuickPath] = useState<string | null>(null);
   const terminalMounted = useTerminalStore((value) => value.mounted);
+  const browserOpen = useBrowserStore((value) => value.open);
   const project = snapshot.projects.find((item) => item.id === snapshot.activeProjectId);
   const runtime = project ? snapshot.runtimes[project.id] : undefined;
   const workspaceRef = useRef<HTMLElement>(null);
@@ -64,6 +69,7 @@ export default function App() {
 
   useEffect(() => {
     void appStore.initialize();
+    void browserStore.connect();
   }, []);
 
   useEffect(() => {
@@ -72,6 +78,11 @@ export default function App() {
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "b") {
+        event.preventDefault();
+        void browserStore.togglePane();
+        return;
+      }
       if (event.ctrlKey && event.key.toLowerCase() === "b") {
         event.preventDefault();
         void appStore.toggleSidebar();
@@ -256,6 +267,11 @@ export default function App() {
             {snapshot.changesOpen && snapshot.environment?.compatible && project && runtime && (
               <Suspense fallback={null}>
                 <ChangesPanel key={project.id} project={project} runtime={runtime} />
+              </Suspense>
+            )}
+            {browserOpen && (
+              <Suspense fallback={null}>
+                <BrowserPanel />
               </Suspense>
             )}
           </div>

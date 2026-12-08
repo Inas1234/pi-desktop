@@ -41,6 +41,7 @@ import {
 import type { FileMention, ProjectRecord, ProjectRuntime, ThinkingLevel } from "@/lib/types";
 import { compactNumber, fileName } from "@/lib/utils";
 import { appStore } from "@/stores/app-store";
+import { browserStore } from "@/stores/browser-store";
 
 const MAX_IMAGES_PER_PROMPT = 8;
 const MAX_PASTED_IMAGE_BYTES = 20 * 1024 * 1024;
@@ -305,6 +306,7 @@ export function Composer({
     if (command === "export") void appStore.exportChat(project.id);
     if (command === "instructions") appStore.setContextFilesOpen(true);
     if (command === "shortcuts") appStore.setShortcutsOpen(true);
+    if (command === "browser") void browserStore.togglePane();
     return true;
   }
 

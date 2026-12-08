@@ -1,8 +1,9 @@
-import { Boxes, GitCompare } from "lucide-react";
+import { Boxes, GitCompare, Globe } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { ProjectRuntime } from "@/lib/types";
 import { appStore, useAppStore } from "@/stores/app-store";
+import { browserStore, useBrowserStore } from "@/stores/browser-store";
 
 interface WorkspaceHeaderProps {
   runtime: ProjectRuntime;
@@ -10,6 +11,7 @@ interface WorkspaceHeaderProps {
 
 export function WorkspaceHeader({ runtime }: WorkspaceHeaderProps) {
   const changesOpen = useAppStore((snapshot) => snapshot.changesOpen);
+  const browserOpen = useBrowserStore((value) => value.open);
   return (
     <div className="workspace-header">
       <div className="workspace-header-session">
@@ -51,6 +53,18 @@ export function WorkspaceHeader({ runtime }: WorkspaceHeaderProps) {
         >
           <GitCompare size={13} />
           <span>Changes</span>
+        </Button>
+        <Button
+          className="workspace-package-button"
+          variant="ghost"
+          size="compact"
+          aria-label={browserOpen ? "Close browser" : "Open browser"}
+          aria-pressed={browserOpen}
+          title="Browser (Ctrl+Shift+B)"
+          onClick={() => void browserStore.togglePane()}
+        >
+          <Globe size={13} />
+          <span>Browser</span>
         </Button>
       </div>
     </div>

@@ -371,7 +371,8 @@ export interface AppStoreState {
   settingsOpen: boolean;
   commandPaletteOpen: boolean;
   packagesOpen: boolean;
-  changesOpen: boolean;
+  /** Optional for the same reason as the quality-of-life flags below. */
+  changesOpen?: boolean;
   lastEventSeq: number;
   /** Quality-of-life state; optional so existing state fixtures stay valid. */
   chatMarks?: Record<string, ChatMarks>;
@@ -546,3 +547,47 @@ export interface TerminalInfo {
 export type TerminalEvent =
   | { type: "output"; data: string }
   | { type: "exit"; code: number | null };
+
+// ---- Built-in browser -------------------------------------------------------
+
+export interface BrowserBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface BrowserTab {
+  id: string;
+  url: string;
+  title: string;
+  loading: boolean;
+}
+
+export interface BrowserSnapshot {
+  tabs: BrowserTab[];
+  activeTabId: string | null;
+}
+
+export type BrowserEvent =
+  | { type: "state"; snapshot: BrowserSnapshot }
+  | {
+      type: "agent";
+      active: boolean;
+      action: string;
+      detail: string | null;
+      client: string | null;
+    }
+  | { type: "notice"; message: string };
+
+export type BrowserUiCommand =
+  | { type: "navigate"; url: string; tabId?: string | null }
+  | { type: "new_tab"; url?: string | null }
+  | { type: "select_tab"; tabId: string }
+  | { type: "close_tab"; tabId: string }
+  | { type: "back" }
+  | { type: "forward" }
+  | { type: "reload" }
+  | { type: "stop" }
+  | { type: "set_bounds"; bounds: BrowserBounds; visible: boolean }
+  | { type: "close_all" };

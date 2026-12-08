@@ -427,6 +427,13 @@ impl ProjectManager {
                 },
             ),
         }
+        if let Some(browser) = crate::browser::agent_launch() {
+            base.arg("--extension")
+                .arg(&browser.extension)
+                .env(crate::browser::ENV_ADDRESS, &browser.address)
+                .env(crate::browser::ENV_TOKEN, &browser.token)
+                .env(crate::browser::ENV_CLIENT, project_id);
+        }
 
         let mut command = Command::from(base);
         command.kill_on_drop(true);

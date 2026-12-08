@@ -728,3 +728,25 @@ pub async fn close_terminal(terminal_id: String, state: State<'_, AppState>) -> 
         .await
         .map_err(blocking_error)
 }
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub fn browser_subscribe(
+    on_event: Channel<crate::browser::BrowserEvent>,
+    browser: State<'_, Arc<crate::browser::controller::BrowserController>>,
+) -> crate::browser::BrowserSnapshot {
+    browser.subscribe(on_event)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub async fn browser_command(
+    command: crate::browser::BrowserUiCommand,
+    browser: State<'_, Arc<crate::browser::controller::BrowserController>>,
+) -> AppResult<crate::browser::BrowserSnapshot> {
+    browser
+        .inner()
+        .handle_ui(command)
+        .await
+        .map_err(AppError::Message)
+}

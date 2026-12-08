@@ -5727,3 +5727,360 @@ textarea {
     display: none;
   }
 }
+
+/* ---- Built-in browser pane ------------------------------------------------
+ * The page itself is a native WebView2 child webview positioned over
+ * .browser-viewport by Rust; nothing here should overlap that rectangle.
+ * Focus rings in the rows directly above the viewport are therefore inset. */
+.browser-panel {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex: none;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+}
+.browser-panel[data-agent="active"] {
+  border-left-color: var(--info);
+}
+.browser-panel button:not(:disabled) {
+  cursor: pointer;
+}
+
+/* The hit area straddles the pane edge; the visible rule sits on the border
+ * and the pixel outside it, never inside the pane. */
+.browser-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  z-index: 5;
+  width: 6px;
+  cursor: col-resize;
+  outline: none;
+  touch-action: none;
+}
+.browser-resize::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1px;
+  width: 2px;
+  background: transparent;
+  content: "";
+  transition: background-color 120ms ease-out;
+}
+.browser-resize:hover::after {
+  background: var(--ring);
+}
+.browser-resize:focus-visible::after,
+.browser-resize[data-resizing]::after {
+  background: var(--fg);
+}
+
+.browser-tabstrip {
+  display: flex;
+  height: 31px;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 4px 0 6px;
+  background: var(--subtle);
+}
+/* Pulled down over the strip's hairline so the selected tab can open into
+ * the toolbar below it. */
+.browser-tabs {
+  display: flex;
+  min-width: 0;
+  flex: 0 1 auto;
+  align-items: flex-end;
+  align-self: stretch;
+  gap: 2px;
+  margin-bottom: -1px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+}
+.browser-tabs::-webkit-scrollbar {
+  display: none;
+}
+.browser-tab {
+  display: flex;
+  min-width: 72px;
+  max-width: 180px;
+  height: 27px;
+  flex: 0 1 auto;
+  align-items: center;
+  border: 1px solid transparent;
+  border-radius: 3px 3px 0 0;
+  color: var(--muted);
+}
+.browser-tab:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.browser-tab[data-active="true"] {
+  border-color: var(--border);
+  border-bottom-color: var(--surface);
+  color: var(--fg);
+  background: var(--surface);
+}
+.browser-tab > button {
+  border: 0;
+  color: inherit;
+  background: transparent;
+}
+.browser-tab > [role="tab"] {
+  display: flex;
+  min-width: 0;
+  height: 100%;
+  flex: 1;
+  align-items: center;
+  gap: 6px;
+  padding: 0 2px 0 8px;
+  font-size: 10px;
+  text-align: left;
+}
+.browser-tab[data-active="true"] > [role="tab"] {
+  font-weight: 500;
+}
+.browser-tab > button:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -2px;
+}
+.browser-tab-state {
+  width: 1ch;
+  flex: none;
+  color: var(--faint);
+  text-align: center;
+}
+.browser-tab[data-loading] .browser-tab-state {
+  color: var(--fg);
+  font-weight: 600;
+}
+.browser-tab-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.browser-tab > .browser-tab-close {
+  display: flex;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border-radius: 2px;
+  margin-right: 3px;
+  padding: 0;
+  color: var(--muted);
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.browser-tab[data-active="true"] > .browser-tab-close,
+.browser-tab:hover > .browser-tab-close,
+.browser-tab > .browser-tab-close:focus-visible {
+  opacity: 1;
+}
+.browser-tab > .browser-tab-close:hover {
+  color: var(--fg);
+  background: color-mix(in srgb, var(--muted) 18%, transparent);
+}
+.browser-tab > .browser-tab-close:active {
+  background: color-mix(in srgb, var(--muted) 30%, transparent);
+}
+.browser-new-tab {
+  margin-left: 2px;
+}
+.browser-close {
+  margin-left: auto;
+}
+.browser-tabstrip > button:active,
+.browser-toolbar > button:active {
+  background: var(--border);
+}
+
+.browser-toolbar {
+  display: flex;
+  height: 34px;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 6px;
+}
+.browser-address {
+  min-width: 0;
+  height: 24px;
+  flex: 1;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  margin: 0 4px;
+  padding: 0 8px;
+  color: var(--fg);
+  background: var(--canvas);
+  font-size: 11px;
+  outline: none;
+  transition: border-color 120ms ease-out;
+}
+.browser-address::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+.browser-address:hover {
+  border-color: var(--faint);
+}
+.browser-address:focus-visible {
+  border-color: var(--ring);
+  outline: 1px solid var(--ring);
+  outline-offset: 0;
+}
+
+/* Shown only while Pi acts on the page. It appears and leaves without
+ * animation because it changes while tokens stream. */
+.browser-agent {
+  display: flex;
+  min-width: 0;
+  min-height: 26px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid color-mix(in srgb, var(--info) 60%, var(--border));
+  padding: 0 10px;
+  color: var(--info);
+  background: color-mix(in srgb, var(--info) 7%, var(--surface));
+  font-size: 10px;
+  white-space: nowrap;
+}
+.browser-agent-mark {
+  flex: none;
+  font-weight: 600;
+}
+.browser-agent-action {
+  min-width: 0;
+  max-width: 60%;
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+.browser-agent code {
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  color: var(--fg);
+  font-family: inherit;
+  text-overflow: ellipsis;
+}
+
+.browser-notice {
+  display: flex;
+  width: 100%;
+  min-height: 26px;
+  flex: none;
+  align-items: baseline;
+  gap: 8px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 5px 10px;
+  color: var(--fg);
+  background: var(--surface);
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: left;
+}
+.browser-notice:hover {
+  background: var(--subtle);
+}
+.browser-notice:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -2px;
+}
+.browser-notice-mark {
+  flex: none;
+  color: var(--info);
+  font-weight: 600;
+}
+.browser-notice-text {
+  display: -webkit-box;
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.browser-notice[data-tone="error"] {
+  border-bottom-color: color-mix(in srgb, var(--error) 45%, var(--border));
+}
+.browser-notice[data-tone="error"] .browser-notice-mark {
+  color: var(--error);
+}
+.browser-notice small {
+  flex: none;
+  color: var(--muted);
+  font-size: 9px;
+}
+.browser-notice:hover small,
+.browser-notice:focus-visible small {
+  color: var(--fg);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.browser-viewport {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  background: var(--canvas);
+}
+/* Rendered only when no tab exists, so no webview covers it. */
+.browser-empty {
+  display: flex;
+  width: min(360px, calc(100% - 48px));
+  height: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: safe center;
+  margin: 0 auto;
+  overflow: auto;
+  padding: 24px 0 48px;
+  font-size: 11px;
+  text-align: left;
+}
+.browser-empty-mark {
+  color: var(--muted);
+}
+.browser-empty-lead {
+  margin: 12px 0 8px;
+  color: var(--fg);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+.browser-empty ul {
+  margin: 0;
+  padding: 0;
+  color: var(--muted);
+  line-height: 1.7;
+  list-style: none;
+}
+.browser-empty li + li {
+  margin-top: 2px;
+}
+.browser-empty code {
+  color: var(--fg);
+  font-family: inherit;
+}
+
+/* Header toggle while the pane is open (aria-pressed). */
+.workspace-package-button[aria-pressed="true"] {
+  border-color: var(--border);
+  color: var(--fg);
+  background: var(--subtle);
+}
+.workspace-package-button[aria-pressed="true"]:hover {
+  background: var(--hover);
+}
