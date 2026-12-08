@@ -29,7 +29,6 @@ describe("CommandPalette", () => {
       settingsOpen: false,
       commandPaletteOpen: true,
       packagesOpen: false,
-      changesOpen: false,
       lastEventSeq: 0,
     };
     appStore._replaceForTest(current);

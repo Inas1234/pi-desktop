@@ -105,6 +105,7 @@ src/
     message-item.tsx       Assistant/user/reasoning rendering
     tool-card.tsx          Specialized and generic tool renderers
     sidebar.tsx            Projects and Pi sessions
+    dock.tsx               Right-side dock: Changes, Browser, Artifacts tabs
     extension-dialog.tsx   Pi extension UI requests
     settings-dialog.tsx    App, project, Pi, and credentials settings
   lib/bridge.ts            Tauri invoke/channel boundary
@@ -112,6 +113,7 @@ src/
   lib/slash-commands.ts    Desktop commands merged with Pi commands
   lib/types.ts             Shared frontend models
   stores/app-store.ts      External store and event reducer
+  stores/dock-store.ts     Which dock tab is showing, and the dock width
   styles.css               Tokens and all application CSS
 
 src-tauri/src/

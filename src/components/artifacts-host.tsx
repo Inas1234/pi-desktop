@@ -1,8 +1,9 @@
 import { ListChecks, PanelRight } from "lucide-react";
-import { lazy, Suspense, useEffect, useMemo, useRef } from "react";
+import { lazy, useEffect, useMemo, useRef } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
+  type Artifact,
   type ArtifactVersion,
   collectArtifacts,
   detectItemArtifacts,
@@ -10,11 +11,13 @@ import {
   planFromTool,
 } from "@/lib/artifacts";
 import type { ProjectRecord, ProjectRuntime, TranscriptItem } from "@/lib/types";
-import { artifactPanel, useArtifactPanel } from "@/stores/artifact-panel";
+import { artifactPanel } from "@/stores/artifact-panel";
+import { dockStore, useDockStore } from "@/stores/dock-store";
 
 /**
- * Lightweight entry points for the artifacts panel: the header toggle, the per-message
- * "Open preview" affordance, and the host that lazy-mounts the panel only while it is open.
+ * Lightweight entry points for the Artifacts tab of the dock: the header toggle, the
+ * per-message "Open preview" affordance, the watcher that reveals a new artifact, and the
+ * tab body that lazy-loads the panel the first time it is shown.
  */
 
 const ArtifactsPanel = lazy(() =>
@@ -22,6 +25,18 @@ const ArtifactsPanel = lazy(() =>
 );
 
 const MAX_INLINE_BUTTONS = 3;
+
+/** The header toggle, the watcher and the open tab all read the same transcript array, so
+ * one collection per array serves the three of them. */
+const collected = new WeakMap<TranscriptItem[], Artifact[]>();
+function artifactsFor(messages: TranscriptItem[]): Artifact[] {
+  let artifacts = collected.get(messages);
+  if (!artifacts) {
+    artifacts = collectArtifacts(messages);
+    collected.set(messages, artifacts);
+  }
+  return artifacts;
+}
 
 export function ArtifactPreviewButtons({ item }: { item: TranscriptItem }) {
   const versions = detectItemArtifacts(item);
@@ -78,8 +93,8 @@ export function ArtifactPreviewButtons({ item }: { item: TranscriptItem }) {
 }
 
 export function ArtifactsToggle({ runtime }: { runtime: ProjectRuntime }) {
-  const open = useArtifactPanel((value) => value.open);
-  const count = useMemo(() => collectArtifacts(runtime.messages).length, [runtime.messages]);
+  const open = useDockStore((value) => value.open && value.tab === "artifacts");
+  const count = artifactsFor(runtime.messages).length;
   const plan = useMemo(() => latestPlan(runtime.messages), [runtime.messages]);
   const done = plan?.items.filter((item) => item.status === "completed").length ?? 0;
   return (
@@ -103,10 +118,10 @@ export function ArtifactsToggle({ runtime }: { runtime: ProjectRuntime }) {
         className="workspace-package-button"
         variant="ghost"
         size="compact"
-        aria-label={open ? "Hide artifacts panel" : "Show artifacts panel"}
+        aria-label={open ? "Hide artifacts" : "Show artifacts"}
         aria-pressed={open}
         title="Artifacts (Ctrl+Shift+A)"
-        onClick={() => artifactPanel.toggle()}
+        onClick={() => dockStore.toggle("artifacts")}
       >
         <PanelRight size={13} aria-hidden="true" />
         <span>Artifacts{count ? ` ${count}` : ""}</span>
@@ -115,6 +130,8 @@ export function ArtifactsToggle({ runtime }: { runtime: ProjectRuntime }) {
   );
 }
 
+/** Reveals a newly produced artifact during a live turn; never on history loads or switches.
+ * Renders nothing, so it costs one effect per transcript change while the dock is closed. */
 export function ArtifactsHost({
   project,
   runtime,
@@ -122,13 +139,10 @@ export function ArtifactsHost({
   project: ProjectRecord;
   runtime: ProjectRuntime;
 }) {
-  const open = useArtifactPanel((value) => value.open);
-  const artifacts = useMemo(() => collectArtifacts(runtime.messages), [runtime.messages]);
-  const latestVersion = artifacts[0]?.versions.at(-1);
+  const latestVersion = artifactsFor(runtime.messages)[0]?.versions.at(-1);
   const seen = useRef<{ projectId: string; versionId: string | null } | null>(null);
   const live = runtime.isStreaming || !runtime.isSettled;
 
-  // Reveal a newly produced artifact during a live turn; never on history loads or switches.
   useEffect(() => {
     const versionId = latestVersion?.id ?? null;
     const previous = seen.current;
@@ -138,21 +152,22 @@ export function ArtifactsHost({
     artifactPanel.show(latestVersion.key, latestVersion.id);
   }, [latestVersion, live, project.id]);
 
-  useEffect(() => {
-    function shortcut(event: KeyboardEvent) {
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "a") {
-        event.preventDefault();
-        artifactPanel.toggle();
-      }
-    }
-    window.addEventListener("keydown", shortcut);
-    return () => window.removeEventListener("keydown", shortcut);
-  }, []);
+  return null;
+}
 
-  if (!open) return null;
+/** Body of the dock's Artifacts tab. Mounted only while that tab is showing. */
+export function ArtifactsTab({
+  project,
+  runtime,
+}: {
+  project: ProjectRecord;
+  runtime: ProjectRuntime;
+}) {
   return (
-    <Suspense fallback={<aside className="artifacts-panel" aria-busy="true" />}>
-      <ArtifactsPanel project={project} runtime={runtime} artifacts={artifacts} />
-    </Suspense>
+    <ArtifactsPanel
+      project={project}
+      runtime={runtime}
+      artifacts={artifactsFor(runtime.messages)}
+    />
   );
 }

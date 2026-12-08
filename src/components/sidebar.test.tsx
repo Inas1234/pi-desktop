@@ -69,7 +69,6 @@ function sidebarState(betaLoaded = true): AppStoreState {
     settingsOpen: false,
     commandPaletteOpen: false,
     packagesOpen: false,
-    changesOpen: false,
     lastEventSeq: 0,
   };
 }

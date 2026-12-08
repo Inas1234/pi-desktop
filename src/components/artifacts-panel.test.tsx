@@ -6,6 +6,7 @@ import { collectArtifacts } from "@/lib/artifacts";
 import type { MessageItem, ProjectRecord, ToolItem } from "@/lib/types";
 import { createRuntime } from "@/stores/app-store";
 import { artifactPanel } from "@/stores/artifact-panel";
+import { dockStore, resetDockStoreForTests } from "@/stores/dock-store";
 
 const project: ProjectRecord = {
   id: "p1",
@@ -32,7 +33,10 @@ function write(id: string, content: string): ToolItem {
   };
 }
 
-beforeEach(() => artifactPanel.reset());
+beforeEach(() => {
+  artifactPanel.reset();
+  resetDockStoreForTests();
+});
 
 describe("ArtifactFrame", () => {
   it("is sandboxed to scripts only with an opaque origin", () => {
@@ -73,12 +77,14 @@ describe("ArtifactsPanel", () => {
     expect(screen.getByText("# First")).toBeInTheDocument();
   }, 20_000);
 
-  it("explains the empty state and closes on Escape", () => {
+  it("explains the empty state and switches between previews and the plan", () => {
     artifactPanel.show();
     render(<ArtifactsPanel project={project} runtime={createRuntime()} artifacts={[]} />);
     expect(screen.getByText("No previews yet.")).toBeInTheDocument();
-    fireEvent.keyDown(screen.getByRole("complementary", { name: "Artifacts" }), { key: "Escape" });
-    expect(artifactPanel.getState().open).toBe(false);
+    expect(screen.getByRole("tab", { name: "Previews" })).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.keyDown(screen.getByRole("tab", { name: "Previews" }), { key: "ArrowRight" });
+    expect(artifactPanel.getState().tab).toBe("plan");
   });
 });
 
@@ -124,10 +130,10 @@ describe("ArtifactPreviewButtons", () => {
     render(<ArtifactPreviewButtons item={message} />);
     fireEvent.click(screen.getByRole("button", { name: /Open preview of Mermaid graph/ }));
     expect(artifactPanel.getState()).toMatchObject({
-      open: true,
       tab: "artifacts",
       selectedVersionId: "m1#0",
     });
+    expect(dockStore.getState()).toMatchObject({ open: true, tab: "artifacts" });
   });
 
   it("renders nothing while a message is streaming", () => {

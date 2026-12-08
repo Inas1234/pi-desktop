@@ -61,7 +61,6 @@ function storeState(currentProject = project): AppStoreState {
     settingsOpen: false,
     commandPaletteOpen: false,
     packagesOpen: true,
-    changesOpen: false,
     lastEventSeq: 0,
   };
 }

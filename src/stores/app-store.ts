@@ -103,7 +103,6 @@ const initialState: AppStoreState = {
   settingsOpen: false,
   commandPaletteOpen: false,
   packagesOpen: false,
-  changesOpen: false,
   lastEventSeq: 0,
   chatMarks: {},
   shortcutsOpen: false,
@@ -1453,12 +1452,6 @@ export const appStore = {
   },
   setPackagesOpen(open: boolean) {
     patch({ packagesOpen: open });
-  },
-  setChangesOpen(open: boolean) {
-    patch({ changesOpen: open });
-  },
-  toggleChanges() {
-    patch({ changesOpen: !state.changesOpen });
   },
   async toggleSidebar() {
     const sidebarOpen = !state.sidebarOpen;

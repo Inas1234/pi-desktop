@@ -375,8 +375,6 @@ export interface AppStoreState {
   settingsOpen: boolean;
   commandPaletteOpen: boolean;
   packagesOpen: boolean;
-  /** Optional for the same reason as the quality-of-life flags below. */
-  changesOpen?: boolean;
   lastEventSeq: number;
   /** Quality-of-life state; optional so existing state fixtures stay valid. */
   chatMarks?: Record<string, ChatMarks>;

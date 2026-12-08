@@ -54,14 +54,26 @@ There is no embedded Node backend and no second conversation database.
   `@path` mentions. Type `@` to fuzzy-complete project file paths (bounded walk in Rust).
 - Recall earlier prompts with Up on an empty composer; unsent drafts are kept per chat.
 
+### Side dock
+
+- Changes, the built-in browser, and artifacts share one dock on the right. Its tab strip shows
+  one of them at a time, at one width that you set by dragging the dock's left edge (or with the
+  arrow keys while the edge has focus). The width is remembered between launches.
+- `Ctrl+Shift+G`, `Ctrl+Shift+B`, and `Ctrl+Shift+A`, like the three header buttons, open the dock
+  on their tab or close it when that tab is already showing. `Esc` closes it while focus is inside,
+  and the arrow keys move along the tab strip.
+- Only the showing tab is mounted. A tab that is not showing does no work: no requests, no
+  observers, and the browser's native page is hidden. Browser pages stay loaded while you look at
+  another tab and are destroyed when the dock closes.
+
 ### Artifacts and plans
 
 - Detect previewable output once it is complete: `html`, `svg`, `mermaid`, and `markdown` fenced
   blocks in finished assistant replies, and `.html`, `.svg`, `.md`, and `.mmd` files that Pi writes
   or edits. Streaming text is never parsed. Messages and tool cards with a preview show an
   **Open preview** button.
-- Open the side panel with the header **Artifacts** button or `Ctrl+Shift+A`. A new artifact
-  opens it automatically during a live turn. Repeated writes to one file, or blocks that share a
+- Open the dock's Artifacts tab with the header **Artifacts** button or `Ctrl+Shift+A`. A new
+  artifact opens it automatically during a live turn. Repeated writes to one file, or blocks that share a
   title, become versions of one artifact that you can step through.
 - Render HTML and Mermaid in a sandboxed iframe (`sandbox="allow-scripts"`, no
   `allow-same-origin`), served from a private `pi-artifact:` protocol with its own strict CSP:
@@ -127,7 +139,8 @@ There is no embedded Node backend and no second conversation database.
 
 ### Changes panel
 
-- Open with the **Changes** button in the workspace header or `Ctrl+Shift+G`.
+- Open the dock's Changes tab with the **Changes** button in the workspace header or
+  `Ctrl+Shift+G`.
 - In git projects, list working-tree changes against `HEAD` (staged, unstaged, and untracked) with
   per-file `+`/`-` counts, computed by the user's installed `git` with fixed arguments.
 - Mark files that Pi edited or wrote in the current chat, and filter the list to just those files.
@@ -144,16 +157,18 @@ There is no embedded Node backend and no second conversation database.
 
 ### Built-in browser
 
-- Open the browser pane with the **Browser** button, `Ctrl+Shift+B`, or `/browser`. Plain clicks on
+- Open the dock's Browser tab with the **Browser** button, `Ctrl+Shift+B`, or `/browser`. Plain clicks on
   links in chat open there; `Ctrl`/`Shift`-click opens your system browser instead.
 - The pane has tabs (up to six), back/forward/reload/stop, an address bar that accepts URLs,
   `localhost:5173`-style dev servers, or a search, and an "open in your browser" button.
 - Pages run in a native WebView2 child webview, not an iframe, so arbitrary sites work without
   loosening the app's Content Security Policy. Webviews are created on first navigation and
-  destroyed when the pane closes, so a closed pane holds no browser memory.
+  destroyed when the dock closes, so a closed dock holds no browser memory. While another dock
+  tab is showing, the pages stay loaded but hidden.
 - Pi can drive the same pane through the bundled `desktop-browser` Pi extension, which adds
   `browser_navigate`, `browser_read`, `browser_screenshot`, `browser_click`, `browser_type`, and
-  `browser_tabs` tools. When Pi acts, the pane opens and shows which project is driving it. These
+  `browser_tabs` tools. When Pi acts, the dock opens on the Browser tab and shows which project is
+  driving it. These
   are ordinary Pi tools, so Pi's normal tool behaviour and any approval extensions still apply.
 - Downloads are disabled in the pane; open the page in your browser to download files.
 
@@ -305,10 +320,11 @@ trusted Authenticode signing identity.
 | `Ctrl+L` | Open the account and model picker |
 | `Ctrl+K` | Open the command palette |
 | `Ctrl+B` | Toggle the sidebar |
-| `Ctrl+Shift+G` | Toggle the changes panel |
+| `Ctrl+Shift+G` | Open the dock on Changes, or close it from that tab |
 | `` Ctrl+` `` | Show or hide the terminal panel (opens a terminal the first time) |
-| `Ctrl+Shift+B` | Open or close the built-in browser |
-| `Ctrl+Shift+A` | Toggle the artifacts panel |
+| `Ctrl+Shift+B` | Open the dock on the built-in browser, or close it from that tab |
+| `Ctrl+Shift+A` | Open the dock on Artifacts, or close it from that tab |
+| `Esc` | Close the dock while focus is inside it |
 
 ## Development commands
 
@@ -406,6 +422,8 @@ src/
   lib/artifacts.ts         Bounded artifact and plan detection on completed output
   stores/app-store.ts      Normalized frontend event reducer/store
   stores/terminal-store.ts Terminal tabs, panel state, and Run-in-terminal routing
+  stores/dock-store.ts     Which right-side dock tab is showing, and the dock width
+  components/dock.tsx      Dock shell: tab strip, resize edge, one lazy panel at a time
   components/terminal-panel.tsx  Lazy-loaded xterm.js terminal panel
   styles.css               Design tokens and application styling
 

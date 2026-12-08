@@ -9,9 +9,12 @@ import type {
   BrowserUiCommand,
 } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
+import { dockStore } from "@/stores/dock-store";
 
-/** Pane state for the built-in browser. Rust owns the webviews and tabs; this
- * store mirrors the latest snapshot plus purely visual pane state. */
+/** State for the built-in browser. Rust owns the webviews and tabs; this store
+ * mirrors the latest snapshot. Whether the browser is on screen is the dock's
+ * decision (dock-store.ts), and this store keeps the native webviews in step
+ * with it: hidden while another dock tab shows, destroyed when the dock closes. */
 export interface BrowserAgentActivity {
   action: string;
   detail: string | null;
@@ -19,28 +22,19 @@ export interface BrowserAgentActivity {
 }
 
 export interface BrowserStoreState {
-  open: boolean;
   tabs: BrowserTab[];
   activeTabId: string | null;
   agent: BrowserAgentActivity | null;
   notice: string | null;
   error: string | null;
-  width: number;
 }
 
-export const BROWSER_MIN_WIDTH = 320;
-export const BROWSER_DEFAULT_WIDTH = 520;
-/** Space the conversation keeps next to the pane. */
-const WORKSPACE_MIN_WIDTH = 380;
-
 export const initialBrowserState: BrowserStoreState = {
-  open: false,
   tabs: [],
   activeTabId: null,
   agent: null,
   notice: null,
   error: null,
-  width: BROWSER_DEFAULT_WIDTH,
 };
 
 function applySnapshot(source: BrowserStoreState, snapshot: BrowserSnapshot): BrowserStoreState {
@@ -52,8 +46,7 @@ function applySnapshot(source: BrowserStoreState, snapshot: BrowserSnapshot): Br
   return { ...source, tabs, activeTabId };
 }
 
-/** Pure reducer for events pushed by Rust. Agent activity reveals the pane so
- * the user always sees what Pi is doing in the browser. */
+/** Pure reducer for events pushed by Rust. */
 export function reduceBrowserEvent(
   source: BrowserStoreState,
   event: BrowserEvent,
@@ -63,11 +56,7 @@ export function reduceBrowserEvent(
       return applySnapshot(source, event.snapshot);
     case "agent":
       return event.active
-        ? {
-            ...source,
-            open: true,
-            agent: { action: event.action, detail: event.detail, client: event.client },
-          }
+        ? { ...source, agent: { action: event.action, detail: event.detail, client: event.client } }
         : { ...source, agent: null };
     case "notice":
       return { ...source, notice: event.message };
@@ -76,16 +65,15 @@ export function reduceBrowserEvent(
   }
 }
 
-export function clampBrowserWidth(width: number, viewport: number): number {
-  const max = Math.max(BROWSER_MIN_WIDTH, viewport - WORKSPACE_MIN_WIDTH);
-  if (!Number.isFinite(width)) return Math.min(BROWSER_DEFAULT_WIDTH, max);
-  return Math.round(Math.min(Math.max(width, BROWSER_MIN_WIDTH), max));
-}
-
 let state = initialBrowserState;
 const listeners = new Set<() => void>();
 let connection: Promise<void> | null = null;
 let lastBounds = "";
+let lastRect: BrowserBounds | null = null;
+let lastVisible = false;
+let dockWasOpen = dockStore.getState().open;
+let wasShowing = dockStore.isShowing("browser");
+let closing: Promise<void> | null = null;
 
 function publish(next: BrowserStoreState) {
   if (next === state) return;
@@ -106,6 +94,13 @@ async function run(command: BrowserUiCommand) {
   }
 }
 
+function onEvent(event: BrowserEvent) {
+  publish(reduceBrowserEvent(state, event));
+  // Agent activity brings the browser to the front so the user always sees what Pi
+  // is doing there, and so screenshots have a visible page to capture.
+  if (event.type === "agent" && event.active) dockStore.show("browser");
+}
+
 export const browserStore = {
   getState: () => state,
   subscribe(listener: () => void) {
@@ -115,35 +110,27 @@ export const browserStore = {
   /** Subscribes to Rust browser events once per app launch. */
   connect(): Promise<void> {
     connection ??= desktop
-      .browserSubscribe((event) => publish(reduceBrowserEvent(state, event)))
+      .browserSubscribe(onEvent)
       .then((snapshot) => {
-        // After a renderer reload Rust may still own tabs; show the pane so the
-        // native webviews are not left floating over the conversation.
-        if (snapshot)
-          publish({
-            ...applySnapshot(state, snapshot),
-            open: state.open || snapshot.tabs.length > 0,
-          });
+        if (!snapshot) return;
+        publish(applySnapshot(state, snapshot));
+        // After a renderer reload Rust may still own tabs; show them in the dock so
+        // the native webviews are not left floating over the conversation.
+        if (snapshot.tabs.length > 0) dockStore.show("browser");
       })
       .catch((error: unknown) => patch({ error: errorMessage(error) }));
     return connection;
   },
-  openPane() {
-    patch({ open: true });
-  },
-  /** Opens a URL in the pane, reusing the active tab. */
+  /** Opens a URL in the browser tab of the dock, reusing the active browser tab. */
   openUrl(url: string) {
-    patch({ open: true, error: null });
+    dockStore.show("browser");
+    patch({ error: null });
     return run({ type: "navigate", url, tabId: state.activeTabId });
   },
-  /** Closing the pane destroys every child webview. */
+  /** Closes the dock, which destroys every child webview. */
   closePane() {
-    lastBounds = "";
-    patch({ open: false, agent: null, notice: null, error: null });
-    return run({ type: "close_all" });
-  },
-  togglePane() {
-    return state.open ? this.closePane() : this.openPane();
+    dockStore.close();
+    return closing ?? Promise.resolve();
   },
   navigate(input: string) {
     const url = input.trim();
@@ -157,7 +144,7 @@ export const browserStore = {
   forward: () => run({ type: "forward" }),
   reload: () => run({ type: "reload" }),
   stop: () => run({ type: "stop" }),
-  /** Sends the pane rectangle to Rust, skipping unchanged values. */
+  /** Sends the page rectangle to Rust, skipping unchanged values. */
   setBounds(bounds: BrowserBounds, visible: boolean) {
     const rounded = {
       x: Math.round(bounds.x),
@@ -168,15 +155,39 @@ export const browserStore = {
     const key = JSON.stringify([rounded, visible]);
     if (key === lastBounds) return Promise.resolve();
     lastBounds = key;
+    lastRect = rounded;
+    lastVisible = visible;
     return run({ type: "set_bounds", bounds: rounded, visible });
   },
-  setWidth(width: number, viewport: number) {
-    patch({ width: clampBrowserWidth(width, viewport) });
+  /** Hides the native webview where it is. A no-op when it is already hidden or was never placed. */
+  hide() {
+    if (!lastRect || !lastVisible) return Promise.resolve();
+    return this.setBounds(lastRect, false);
   },
   dismissNotice() {
     patch({ notice: null, error: null });
   },
 };
+
+/** The native webview draws above HTML, so it must leave the screen in the same turn the
+ * dock stops showing the browser tab, whether or not the panel component is still mounted. */
+function syncWithDock() {
+  const dock = dockStore.getState();
+  const showing = dock.open && dock.tab === "browser";
+  if (dockWasOpen && !dock.open) {
+    // A closed dock holds no browser memory.
+    lastBounds = "";
+    lastRect = null;
+    lastVisible = false;
+    patch({ agent: null, notice: null, error: null });
+    closing = run({ type: "close_all" });
+  } else if (wasShowing && !showing) {
+    void browserStore.hide();
+  }
+  dockWasOpen = dock.open;
+  wasShowing = showing;
+}
+dockStore.subscribe(syncWithDock);
 
 export function useBrowserStore<T>(selector: (value: BrowserStoreState) => T): T {
   return useSyncExternalStore(
@@ -191,4 +202,9 @@ export function resetBrowserStoreForTests() {
   state = initialBrowserState;
   connection = null;
   lastBounds = "";
+  lastRect = null;
+  lastVisible = false;
+  closing = null;
+  dockWasOpen = dockStore.getState().open;
+  wasShowing = dockStore.isShowing("browser");
 }

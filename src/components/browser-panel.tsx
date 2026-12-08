@@ -6,8 +6,7 @@ import { type FormEvent, useEffect, useLayoutEffect, useRef, useState } from "re
 import { Button } from "@/components/ui/button";
 import { useAppStore } from "@/stores/app-store";
 import { browserStore, useBrowserStore } from "@/stores/browser-store";
-
-const WIDTH_STEP = 24;
+import { useDockStore } from "@/stores/dock-store";
 
 /** Native child webviews draw above HTML, so the pane hides its webview while
  * any dialog or menu is open. Radix portals mount as direct children of
@@ -50,7 +49,8 @@ export function BrowserPanel() {
   const projects = useAppStore((value) => value.projects);
   const active = browser.tabs.find((tab) => tab.id === browser.activeTabId) ?? null;
   const overlayOpen = useOverlayOpen();
-  const [resizing, setResizing] = useState(false);
+  // The native webview would swallow the pointer while the dock edge is dragged.
+  const resizing = useDockStore((value) => value.resizing);
   const [address, setAddress] = useState(displayUrl(active?.url));
   const [editing, setEditing] = useState(false);
   const viewport = useRef<HTMLDivElement>(null);
@@ -62,8 +62,14 @@ export function BrowserPanel() {
     if (!editing) setAddress(displayUrl(active?.url));
   }, [active?.url, editing]);
 
+  // With no page yet, the address bar is the next thing to use. Skipped when Pi opened the
+  // browser itself, so typing in the composer is never interrupted.
   useEffect(() => {
-    if (!hasTabs) addressInput.current?.focus();
+    if (hasTabs) return;
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || focused.closest(".dock")) {
+      addressInput.current?.focus();
+    }
   }, [hasTabs]);
 
   useLayoutEffect(() => {
@@ -86,15 +92,14 @@ export function BrowserPanel() {
     };
   }, [visible]);
 
+  // Leaving the screen (another dock tab, a suspended tree) must take the webview along.
+  useEffect(() => () => void browserStore.hide(), []);
+
   function submit(event: FormEvent) {
     event.preventDefault();
     setEditing(false);
     addressInput.current?.blur();
     void browserStore.navigate(address);
-  }
-
-  function resizeTo(clientX: number) {
-    browserStore.setWidth(window.innerWidth - clientX, window.innerWidth);
   }
 
   const agentProject = browser.agent?.client
@@ -103,40 +108,7 @@ export function BrowserPanel() {
   const externalUrl = active && /^https?:\/\//i.test(active.url) ? active.url : null;
 
   return (
-    <aside
-      className="browser-panel"
-      style={{ width: browser.width }}
-      aria-label="Browser"
-      data-agent={browser.agent ? "active" : undefined}
-    >
-      {/* biome-ignore lint/a11y/useSemanticElements: an <hr> cannot be dragged or focused */}
-      <div
-        className="browser-resize"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize browser"
-        aria-valuenow={browser.width}
-        data-resizing={resizing || undefined}
-        tabIndex={0}
-        onPointerDown={(event) => {
-          event.currentTarget.setPointerCapture(event.pointerId);
-          setResizing(true);
-        }}
-        onPointerMove={(event) => {
-          if (resizing) resizeTo(event.clientX);
-        }}
-        onPointerUp={(event) => {
-          event.currentTarget.releasePointerCapture(event.pointerId);
-          setResizing(false);
-        }}
-        onPointerCancel={() => setResizing(false)}
-        onKeyDown={(event) => {
-          if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
-          event.preventDefault();
-          const delta = event.key === "ArrowLeft" ? WIDTH_STEP : -WIDTH_STEP;
-          browserStore.setWidth(browser.width + delta, window.innerWidth);
-        }}
-      />
+    <div className="browser-panel">
       <div className="browser-tabstrip">
         <div className="browser-tabs" role="tablist" aria-label="Browser tabs">
           {browser.tabs.map((tab) => {
@@ -185,16 +157,6 @@ export function BrowserPanel() {
           onClick={() => void browserStore.newTab()}
         >
           <Plus size={13} aria-hidden="true" />
-        </Button>
-        <Button
-          className="browser-close"
-          variant="ghost"
-          size="compact"
-          aria-label="Close browser"
-          title="Close browser (Ctrl+Shift+B)"
-          onClick={() => void browserStore.closePane()}
-        >
-          <X size={13} aria-hidden="true" />
         </Button>
       </div>
       <form className="browser-toolbar" onSubmit={submit}>
@@ -255,10 +217,13 @@ export function BrowserPanel() {
           onFocus={(event) => event.currentTarget.select()}
           onBlur={() => setEditing(false)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
+            // Escape first reverts a half-typed address; with nothing to revert it
+            // bubbles to the dock and closes it.
+            if (event.key === "Escape" && editing) {
+              event.preventDefault();
               setEditing(false);
               setAddress(displayUrl(active?.url));
-              event.currentTarget.blur();
+              event.currentTarget.select();
             }
           }}
         />
@@ -318,6 +283,6 @@ export function BrowserPanel() {
           </div>
         )}
       </div>
-    </aside>
+    </div>
   );
 }

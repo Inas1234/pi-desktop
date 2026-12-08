@@ -40,7 +40,6 @@ import type {
   ProjectRuntime,
 } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
-import { appStore } from "@/stores/app-store";
 
 export const DIFF_ROW_HEIGHT = 18;
 
@@ -226,7 +225,6 @@ export function ChangesPanel({
   runtime: ProjectRuntime;
 }) {
   const projectId = project.id;
-  const panelRef = useRef<HTMLElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const mounted = useRef(true);
   const inflight = useRef(false);
@@ -260,11 +258,8 @@ export function ChangesPanel({
 
   useEffect(() => {
     mounted.current = true;
-    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    panelRef.current?.focus();
     return () => {
       mounted.current = false;
-      if (previous?.isConnected) previous.focus();
     };
   }, []);
 
@@ -379,17 +374,6 @@ export function ChangesPanel({
     [entries],
   );
 
-  function close() {
-    appStore.setChangesOpen(false);
-  }
-
-  function onPanelKeyDown(event: KeyboardEvent<HTMLElement>) {
-    if (event.key === "Escape" && !pendingDiscard && !event.defaultPrevented) {
-      event.preventDefault();
-      close();
-    }
-  }
-
   function onListKeyDown(event: KeyboardEvent<HTMLUListElement>) {
     if (!entries.length) return;
     const index = Math.max(
@@ -485,15 +469,8 @@ export function ChangesPanel({
   }
 
   return (
-    <aside
-      ref={panelRef}
-      className="changes-panel"
-      aria-label="Changes"
-      tabIndex={-1}
-      onKeyDown={onPanelKeyDown}
-    >
-      <header className="changes-toolbar">
-        <strong>changes</strong>
+    <div className="changes-panel">
+      <div className="changes-toolbar">
         <span className="changes-source">{report ? (gitMode ? "git" : "this chat") : "…"}</span>
         <LineCounts added={totals.added} removed={totals.removed} />
         <div className="changes-toolbar-actions">
@@ -527,17 +504,8 @@ export function ChangesPanel({
           >
             <RefreshCw size={13} className={loading ? "spin" : undefined} />
           </Button>
-          <Button
-            variant="ghost"
-            size="compact"
-            aria-label="Close changes panel"
-            title="Close (Esc)"
-            onClick={close}
-          >
-            <X size={14} />
-          </Button>
         </div>
-      </header>
+      </div>
 
       {error && (
         <button
@@ -697,6 +665,6 @@ export function ChangesPanel({
           </div>
         </DialogContent>
       </Dialog>
-    </aside>
+    </div>
   );
 }

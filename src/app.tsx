@@ -8,6 +8,7 @@ import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "re
 import { ArtifactsHost } from "@/components/artifacts-host";
 import { Composer } from "@/components/composer";
 import { Conversation } from "@/components/conversation";
+import { Dock } from "@/components/dock";
 import { ExtensionDialog } from "@/components/extension-dialog";
 import { PiMark } from "@/components/pi-mark";
 import { Sidebar } from "@/components/sidebar";
@@ -19,7 +20,8 @@ import { desktop } from "@/lib/bridge";
 import { glideWorkspace } from "@/lib/motion";
 import { setupHeadline } from "@/lib/runtime";
 import { appStore, useAppStore } from "@/stores/app-store";
-import { browserStore, useBrowserStore } from "@/stores/browser-store";
+import { browserStore } from "@/stores/browser-store";
+import { handleDockShortcut, useDockStore } from "@/stores/dock-store";
 import { terminalStore, useTerminalStore } from "@/stores/terminal-store";
 
 const SettingsDialog = lazy(() =>
@@ -36,13 +38,7 @@ const ContextFilesDialog = lazy(() =>
     default: module.ContextFilesDialog,
   })),
 );
-const ChangesPanel = lazy(() =>
-  import("@/components/changes-panel").then((module) => ({ default: module.ChangesPanel })),
-);
 const TerminalPanel = lazy(() => import("@/components/terminal-panel"));
-const BrowserPanel = lazy(() =>
-  import("@/components/browser-panel").then((module) => ({ default: module.BrowserPanel })),
-);
 const PackageManagerDialog = lazy(() =>
   import("@/components/package-manager-dialog").then((module) => ({
     default: module.PackageManagerDialog,
@@ -53,9 +49,12 @@ export default function App() {
   const snapshot = useAppStore((value) => value);
   const [quickPath, setQuickPath] = useState<string | null>(null);
   const terminalMounted = useTerminalStore((value) => value.mounted);
-  const browserOpen = useBrowserStore((value) => value.open);
+  const dockOpen = useDockStore((value) => value.open);
   const project = snapshot.projects.find((item) => item.id === snapshot.activeProjectId);
   const runtime = project ? snapshot.runtimes[project.id] : undefined;
+  // The Changes and Artifacts tabs need a project Pi can run in; the Browser tab does not.
+  const usable =
+    snapshot.environment?.compatible && project && runtime ? { project, runtime } : null;
   const workspaceRef = useRef<HTMLElement>(null);
   const shownSidebarOpen = useRef<boolean | null>(null);
 
@@ -79,11 +78,7 @@ export default function App() {
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "b") {
-        event.preventDefault();
-        void browserStore.togglePane();
-        return;
-      }
+      if (handleDockShortcut(event)) return;
       if (event.ctrlKey && event.key.toLowerCase() === "b") {
         event.preventDefault();
         void appStore.toggleSidebar();
@@ -91,10 +86,6 @@ export default function App() {
       if (event.ctrlKey && event.key.toLowerCase() === "k") {
         event.preventDefault();
         appStore.setCommandPaletteOpen(true);
-      }
-      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "g") {
-        event.preventDefault();
-        appStore.toggleChanges();
       }
       if (event.ctrlKey && event.code === "Backquote") {
         event.preventDefault();
@@ -265,19 +256,8 @@ export default function App() {
                 </Suspense>
               )}
             </main>
-            {snapshot.changesOpen && snapshot.environment?.compatible && project && runtime && (
-              <Suspense fallback={null}>
-                <ChangesPanel key={project.id} project={project} runtime={runtime} />
-              </Suspense>
-            )}
-            {browserOpen && (
-              <Suspense fallback={null}>
-                <BrowserPanel />
-              </Suspense>
-            )}
-            {snapshot.environment?.compatible && project && runtime && (
-              <ArtifactsHost project={project} runtime={runtime} />
-            )}
+            {usable && <ArtifactsHost project={usable.project} runtime={usable.runtime} />}
+            {dockOpen && <Dock project={usable?.project} runtime={usable?.runtime} />}
           </div>
           {snapshot.error && (
             <button type="button" className="app-toast error" onClick={() => appStore.clearError()}>

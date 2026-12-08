@@ -1,11 +1,13 @@
 import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import type { KeyboardEvent } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BrowserPanel } from "@/components/browser-panel";
 import { desktop } from "@/lib/bridge";
 import type { BrowserEvent } from "@/lib/types";
 import { browserStore, resetBrowserStoreForTests } from "@/stores/browser-store";
+import { dockStore, resetDockStoreForTests } from "@/stores/dock-store";
 
 class StubResizeObserver {
   observe() {}
@@ -14,6 +16,7 @@ class StubResizeObserver {
 
 describe("BrowserPanel", () => {
   beforeEach(() => {
+    resetDockStoreForTests();
     resetBrowserStoreForTests();
     vi.stubGlobal("ResizeObserver", StubResizeObserver);
   });
@@ -22,13 +25,17 @@ describe("BrowserPanel", () => {
     vi.restoreAllMocks();
   });
 
-  it("navigates from the address bar and closes the pane", async () => {
+  it("navigates from the address bar and hides the page when it leaves the screen", async () => {
     const command = vi
       .spyOn(desktop, "browserCommand")
       .mockResolvedValue({ tabs: [], activeTabId: null });
-    browserStore.openPane();
+    dockStore.show("browser");
     const user = userEvent.setup();
-    render(<BrowserPanel />);
+    const { container, unmount } = render(<BrowserPanel />);
+    // jsdom has no layout; give the page area a rectangle so the webview counts as shown.
+    const viewport = container.querySelector(".browser-viewport") as HTMLElement;
+    viewport.getBoundingClientRect = () => new DOMRect(600, 72, 520, 700);
+    act(() => void window.dispatchEvent(new Event("resize")));
 
     expect(screen.getByText("Type an address or search above.")).toBeInTheDocument();
     expect(command).toHaveBeenCalledWith(expect.objectContaining({ type: "set_bounds" }));
@@ -40,9 +47,32 @@ describe("BrowserPanel", () => {
       tabId: null,
     });
 
-    await user.click(screen.getByRole("button", { name: "Close browser" }));
-    expect(command).toHaveBeenCalledWith({ type: "close_all" });
-    expect(browserStore.getState().open).toBe(false);
+    unmount();
+    expect(command).toHaveBeenLastCalledWith({
+      type: "set_bounds",
+      bounds: { x: 600, y: 72, width: 520, height: 700 },
+      visible: false,
+    });
+  });
+
+  it("reverts a half-typed address on Escape before the dock sees the key", async () => {
+    vi.spyOn(desktop, "browserCommand").mockResolvedValue({ tabs: [], activeTabId: null });
+    const user = userEvent.setup();
+    const onKeyDown = vi.fn((event: KeyboardEvent) => event.defaultPrevented);
+    render(
+      // biome-ignore lint/a11y/noStaticElementInteractions: stands in for the dock's key handler
+      <div onKeyDown={onKeyDown}>
+        <BrowserPanel />
+      </div>,
+    );
+    const address = screen.getByRole("textbox", { name: "Address" });
+
+    await user.type(address, "exam{Escape}");
+    expect(address).toHaveValue("");
+    expect(onKeyDown).toHaveLastReturnedWith(true);
+
+    await user.keyboard("{Escape}");
+    expect(onKeyDown).toHaveLastReturnedWith(false);
   });
 
   it("shows when the agent is driving the browser", async () => {

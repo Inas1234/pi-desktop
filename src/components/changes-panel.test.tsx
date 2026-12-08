@@ -3,7 +3,7 @@ import userEvent from "@testing-library/user-event";
 
 import { ChangesPanel } from "@/components/changes-panel";
 import type { ChangesReport, FileDiff, ProjectRecord, ToolItem } from "@/lib/types";
-import { appStore, createRuntime } from "@/stores/app-store";
+import { createRuntime } from "@/stores/app-store";
 
 const mocks = vi.hoisted(() => ({
   listChanges: vi.fn(),
@@ -190,17 +190,5 @@ describe("ChangesPanel", () => {
     expect(view).toHaveTextContent("old line");
     expect(mocks.fileDiff).not.toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Discard changes" })).not.toBeInTheDocument();
-  });
-
-  it("closes on Escape", async () => {
-    const user = userEvent.setup();
-    mocks.listChanges.mockResolvedValue({ ...gitReport, files: [] });
-    appStore.setChangesOpen(true);
-
-    render(<ChangesPanel project={project} runtime={createRuntime()} />);
-    await screen.findByText("Working tree clean.");
-    await user.keyboard("{Escape}");
-
-    expect(appStore.getSnapshot().changesOpen).toBe(false);
   });
 });

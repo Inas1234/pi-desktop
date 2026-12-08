@@ -4861,7 +4861,190 @@ textarea {
   }
 }
 
-/* --- Changes panel ------------------------------------------------------------------------- */
+/* ==========================================================================
+   Dock (dock.tsx): the one right-side surface. Changes, Browser and Artifacts
+   are tabs in it and share this shell: edge, width, header band, tab strip and
+   resize handle. The three sections further down style tab content only.
+
+   The Browser tab's page is a native webview laid over .browser-viewport. It
+   draws above all HTML, so the dock never transforms or moves while open and
+   nothing here may overlap that rectangle.
+   ========================================================================== */
+.dock {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  width: var(--dock-width);
+  min-width: 0;
+  max-width: calc(100% - 380px);
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  animation: fade-in var(--motion-base) var(--motion-ease);
+}
+/* Pi can open the dock itself mid-reply; nothing animates while tokens stream. */
+.dock[data-quiet] {
+  animation: none;
+}
+/* Pi is driving the page in the Browser tab. */
+.dock[data-agent="active"] {
+  border-left-color: var(--info);
+}
+
+/* The hit area straddles the dock edge; the visible rule sits on the border
+   and the pixel outside it, never inside the dock. */
+.dock-resize {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -3px;
+  z-index: 2;
+  width: 6px;
+  cursor: col-resize;
+  outline: none;
+  touch-action: none;
+}
+.dock-resize::after {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 1px;
+  width: 2px;
+  background: transparent;
+  content: "";
+  transition: background-color var(--motion-fast) var(--motion-ease);
+}
+.dock-resize:hover::after {
+  background: var(--ring);
+}
+.dock-resize:focus-visible::after,
+.dock-resize[data-resizing]::after {
+  background: var(--fg);
+}
+
+/* Same 36px band as .workspace-header, on the same canvas, so the two hairlines
+   read as one line across the window. */
+.dock-header {
+  display: flex;
+  height: 36px;
+  flex: none;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 6px 0 2px;
+  background: var(--canvas);
+}
+.dock-header > button {
+  align-self: center;
+}
+/* Pulled down one pixel so the selected tab's underline replaces the hairline
+   beneath it. Selection is the underline, not colour alone. */
+.dock-tabs,
+.artifacts-tabs {
+  display: flex;
+  min-width: 0;
+  margin-bottom: -1px;
+}
+.dock-tabs [role="tab"],
+.artifacts-tabs [role="tab"] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 0;
+  border-bottom: 1px solid transparent;
+  padding: 0 10px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 10px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    color var(--motion-instant) var(--motion-ease),
+    background-color var(--motion-instant) var(--motion-ease);
+}
+.dock-tabs [role="tab"]:hover,
+.artifacts-tabs [role="tab"]:hover {
+  color: var(--fg);
+}
+.dock-tabs [role="tab"]:active,
+.artifacts-tabs [role="tab"]:active {
+  background: var(--hover);
+}
+.dock-tabs [role="tab"][aria-selected="true"],
+.artifacts-tabs [role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--fg);
+  color: var(--fg);
+}
+.dock-tabs [role="tab"]:focus-visible,
+.artifacts-tabs [role="tab"]:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+
+/* One tab's content at a time; each panel fills the body as a column. */
+.dock-body,
+.changes-panel,
+.browser-panel,
+.artifacts-panel {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+/* A tab with nothing to mount: no project open, or its code still loading. */
+.dock-state {
+  max-width: 56ch;
+  margin: 0;
+  padding: 16px 12px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+.dock-loading {
+  animation: fade-in var(--motion-fast) var(--motion-ease) var(--motion-delay-loading) both;
+}
+
+/* Header buttons: the tab the dock is showing is a held state. */
+.workspace-package-button[aria-pressed="true"] {
+  border-color: var(--border);
+  color: var(--fg);
+  background: var(--hover);
+}
+
+/* Narrow window: the dock stops taking a column and covers the conversation
+   below the header band, so the header buttons stay reachable. */
+@media (max-width: 860px) {
+  .dock {
+    position: absolute;
+    z-index: 30;
+    top: var(--titlebar-height);
+    right: 0;
+    bottom: 0;
+    width: min(100%, 520px);
+    max-width: none;
+  }
+  .dock-resize {
+    display: none;
+  }
+}
+@media (max-width: 560px) {
+  .dock {
+    border-left: 0;
+  }
+}
+@media (forced-colors: active) {
+  .dock-tabs [role="tab"][aria-selected="true"],
+  .artifacts-tabs [role="tab"][aria-selected="true"] {
+    outline: 1px solid Highlight;
+    outline-offset: -2px;
+  }
+}
+
+/* --- Dock: Changes tab (changes-panel.tsx) -------------------------------------------------- */
 
 /* Small semantic text is mixed toward --fg so 9-10px labels keep AA contrast on the hover,
    current-row and tinted diff backgrounds in both themes. */
@@ -4875,31 +5058,18 @@ textarea {
   --changes-del-bg: color-mix(in srgb, var(--error) 12%, transparent);
   --changes-add-gutter: color-mix(in srgb, var(--success) 20%, transparent);
   --changes-del-gutter: color-mix(in srgb, var(--error) 20%, transparent);
-  display: flex;
-  width: clamp(340px, 42vw, 760px);
-  min-width: 0;
-  min-height: 0;
-  flex: none;
-  flex-direction: column;
-  border-left: 1px solid var(--border);
-  background: var(--surface);
-  outline: none;
 }
 
-/* Toolbar: same 36px band as .workspace-header so the two bottom hairlines meet. */
+/* Toolbar: where the list comes from, its totals, and how to view it. */
 .changes-toolbar {
   display: flex;
-  height: 36px;
+  height: 30px;
   flex: none;
   align-items: center;
   gap: 8px;
   padding: 0 6px 0 12px;
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
-}
-.changes-toolbar strong {
-  font-size: 10px;
-  font-weight: 600;
 }
 .changes-source {
   color: var(--changes-dim);
@@ -4918,7 +5088,7 @@ textarea {
 }
 .changes-toolbar-actions [aria-pressed] {
   border-color: var(--border);
-  height: 24px;
+  height: 22px;
   margin-right: 4px;
   padding: 0 8px;
 }
@@ -5322,14 +5492,6 @@ textarea {
 }
 
 @media (max-width: 860px) {
-  .changes-panel {
-    position: absolute;
-    z-index: 25;
-    top: var(--titlebar-height);
-    right: 0;
-    bottom: 0;
-    width: min(100%, 520px);
-  }
   .changes-diff-scroll[data-mode="split"] .diff-num {
     width: 30px;
     padding-right: 6px;
@@ -5753,57 +5915,10 @@ textarea {
   }
 }
 
-/* ---- Built-in browser pane ------------------------------------------------
+/* ---- Dock: Browser tab (browser-panel.tsx) --------------------------------
  * The page itself is a native WebView2 child webview positioned over
  * .browser-viewport by Rust; nothing here should overlap that rectangle.
  * Focus rings in the rows directly above the viewport are therefore inset. */
-.browser-panel {
-  position: relative;
-  display: flex;
-  min-width: 0;
-  flex: none;
-  flex-direction: column;
-  border-left: 1px solid var(--border);
-  background: var(--surface);
-}
-.browser-panel[data-agent="active"] {
-  border-left-color: var(--info);
-}
-.browser-panel button:not(:disabled) {
-  cursor: pointer;
-}
-
-/* The hit area straddles the pane edge; the visible rule sits on the border
- * and the pixel outside it, never inside the pane. */
-.browser-resize {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -3px;
-  z-index: 5;
-  width: 6px;
-  cursor: col-resize;
-  outline: none;
-  touch-action: none;
-}
-.browser-resize::after {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 1px;
-  width: 2px;
-  background: transparent;
-  content: "";
-  transition: background-color 120ms ease-out;
-}
-.browser-resize:hover::after {
-  background: var(--ring);
-}
-.browser-resize:focus-visible::after,
-.browser-resize[data-resizing]::after {
-  background: var(--fg);
-}
-
 .browser-tabstrip {
   display: flex;
   height: 31px;
@@ -5918,9 +6033,6 @@ textarea {
 }
 .browser-new-tab {
   margin-left: 2px;
-}
-.browser-close {
-  margin-left: auto;
 }
 .browser-tabstrip > button:active,
 .browser-toolbar > button:active {
@@ -6100,78 +6212,20 @@ textarea {
   font-family: inherit;
 }
 
-/* Header toggle while the pane is open (aria-pressed). */
-.workspace-package-button[aria-pressed="true"] {
-  border-color: var(--border);
-  color: var(--fg);
-  background: var(--subtle);
-}
-.workspace-package-button[aria-pressed="true"]:hover {
-  background: var(--hover);
-}
-
-/* ── Artifacts panel ──────────────────────────────────────────────────────────
-   Right-side preview panel (artifacts-host.tsx, artifacts-panel.tsx).
+/* ── Dock: Artifacts tab (artifacts-host.tsx, artifacts-panel.tsx) ────────────
    Text here uses --fg or --muted only: --faint fails 4.5:1 on --surface.
-   Nothing in this section animates on mount, because the panel can open on
+   Nothing in this section animates on mount, because the tab can open on
    its own while a reply is still streaming. */
-.artifacts-panel {
-  display: flex;
-  width: clamp(340px, 42vw, 760px);
-  min-width: 0;
-  flex: none;
-  flex-direction: column;
-  isolation: isolate;
-  border-left: 1px solid var(--border);
-  background: var(--surface);
-}
-.artifacts-panel button:enabled,
-.artifacts-panel select,
-.artifact-open {
-  cursor: pointer;
-}
 
-/* Header: same 36px band as .workspace-header so the two hairlines meet. */
+/* Previews / Plan: a second, shorter strip under the dock's own, in the same
+   tab language (rules shared in the Dock section). */
 .artifacts-header {
   display: flex;
-  height: 36px;
+  height: 30px;
   flex: none;
   align-items: stretch;
-  justify-content: space-between;
   border-bottom: 1px solid var(--border);
-  padding: 0 6px 0 2px;
-  background: var(--canvas);
-}
-.artifacts-header > button {
-  align-self: center;
-}
-.artifacts-tabs {
-  display: flex;
-  /* Lets the selected tab's underline sit on the header hairline. */
-  margin-bottom: -1px;
-}
-.artifacts-tabs button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  border: 0;
-  border-bottom: 1px solid transparent;
-  padding: 0 10px;
-  color: var(--muted);
-  background: transparent;
-  font-size: 10px;
-  font-weight: 500;
-  transition: color 120ms ease-out;
-}
-.artifacts-tabs button:hover {
-  color: var(--fg);
-}
-.artifacts-tabs button:active {
-  background: var(--hover);
-}
-.artifacts-tabs button[aria-selected="true"] {
-  border-bottom-color: var(--fg);
-  color: var(--fg);
+  padding: 0 2px;
 }
 .artifacts-tab-count {
   color: var(--muted);
@@ -6179,7 +6233,6 @@ textarea {
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-.artifacts-tabs button:focus-visible,
 .artifact-mode button:focus-visible,
 .artifact-select select:focus-visible {
   outline: 1px solid var(--ring);
@@ -6494,11 +6547,6 @@ textarea {
   border-color: transparent;
 }
 
-/* Header toggle: the open panel is a held state, so show it as held. */
-.workspace-package-button[aria-pressed="true"] {
-  color: var(--fg);
-  background: var(--hover);
-}
 .workspace-package-button span {
   font-variant-numeric: tabular-nums;
 }
@@ -6570,27 +6618,8 @@ textarea {
   text-decoration: line-through;
 }
 
-/* Narrow window: the panel stops taking a column and covers the conversation
-   instead. A strip of the conversation stays visible beside it down to 560px. */
-@media (max-width: 1000px) {
-  .artifacts-panel {
-    position: absolute;
-    top: var(--titlebar-height);
-    right: 0;
-    bottom: 0;
-    z-index: 30;
-    width: min(calc(100vw - 48px), 520px);
-  }
-}
-@media (max-width: 560px) {
-  .artifacts-panel {
-    width: 100vw;
-    border-left: 0;
-  }
-}
 @media (forced-colors: active) {
-  .artifact-mode button[aria-pressed="true"],
-  .artifacts-tabs button[aria-selected="true"] {
+  .artifact-mode button[aria-pressed="true"] {
     outline: 1px solid Highlight;
     outline-offset: -2px;
   }

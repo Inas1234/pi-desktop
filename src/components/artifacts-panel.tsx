@@ -10,7 +10,6 @@ import {
   Download,
   ExternalLink,
   LoaderCircle,
-  X,
 } from "lucide-react";
 import { lazy, type RefObject, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
@@ -494,23 +493,29 @@ export function ArtifactsPanel({
     artifact?.versions.at(-1);
 
   return (
-    <aside
-      className="artifacts-panel"
-      aria-label="Artifacts"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") artifactPanel.close();
-      }}
-    >
+    <div className="artifacts-panel">
       <div className="artifacts-header">
-        <div className="artifacts-tabs" role="tablist" aria-label="Side panel">
+        <div
+          className="artifacts-tabs"
+          role="tablist"
+          aria-label="Artifacts"
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+            event.preventDefault();
+            const next = panel.tab === "artifacts" ? "plan" : "artifacts";
+            artifactPanel.setTab(next);
+            event.currentTarget.querySelector<HTMLElement>(`#artifacts-tab-${next}`)?.focus();
+          }}
+        >
           <button
             type="button"
             role="tab"
             id="artifacts-tab-artifacts"
             aria-selected={panel.tab === "artifacts"}
+            tabIndex={panel.tab === "artifacts" ? 0 : -1}
             onClick={() => artifactPanel.setTab("artifacts")}
           >
-            Artifacts
+            Previews
             {artifacts.length > 0 && (
               <span className="artifacts-tab-count">{artifacts.length}</span>
             )}
@@ -520,6 +525,7 @@ export function ArtifactsPanel({
             role="tab"
             id="artifacts-tab-plan"
             aria-selected={panel.tab === "plan"}
+            tabIndex={panel.tab === "plan" ? 0 : -1}
             onClick={() => artifactPanel.setTab("plan")}
           >
             Plan
@@ -531,14 +537,6 @@ export function ArtifactsPanel({
             )}
           </button>
         </div>
-        <Button
-          variant="ghost"
-          size="compact"
-          aria-label="Close artifacts panel"
-          onClick={() => artifactPanel.close()}
-        >
-          <X size={13} aria-hidden="true" />
-        </Button>
       </div>
       {panel.tab === "plan" ? (
         <div className="artifacts-content" role="tabpanel" aria-labelledby="artifacts-tab-plan">
@@ -596,6 +594,6 @@ export function ArtifactsPanel({
           />
         </div>
       )}
-    </aside>
+    </div>
   );
 }

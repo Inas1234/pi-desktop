@@ -3,16 +3,17 @@ import { Boxes, GitCompare, Globe } from "lucide-react";
 import { ArtifactsToggle } from "@/components/artifacts-host";
 import { Button } from "@/components/ui/button";
 import type { ProjectRuntime } from "@/lib/types";
-import { appStore, useAppStore } from "@/stores/app-store";
-import { browserStore, useBrowserStore } from "@/stores/browser-store";
+import { appStore } from "@/stores/app-store";
+import { dockStore, useDockStore } from "@/stores/dock-store";
 
 interface WorkspaceHeaderProps {
   runtime: ProjectRuntime;
 }
 
 export function WorkspaceHeader({ runtime }: WorkspaceHeaderProps) {
-  const changesOpen = useAppStore((snapshot) => snapshot.changesOpen);
-  const browserOpen = useBrowserStore((value) => value.open);
+  const shown = useDockStore((value) => (value.open ? value.tab : null));
+  const changesOpen = shown === "changes";
+  const browserOpen = shown === "browser";
   return (
     <div className="workspace-header">
       <div className="workspace-header-session">
@@ -48,10 +49,10 @@ export function WorkspaceHeader({ runtime }: WorkspaceHeaderProps) {
           className="workspace-package-button"
           variant="ghost"
           size="compact"
-          aria-label="Toggle changes panel"
+          aria-label={changesOpen ? "Hide changes" : "Show changes"}
           aria-pressed={changesOpen}
           title="Changes (Ctrl+Shift+G)"
-          onClick={() => appStore.toggleChanges()}
+          onClick={() => dockStore.toggle("changes")}
         >
           <GitCompare size={13} />
           <span>Changes</span>
@@ -60,10 +61,10 @@ export function WorkspaceHeader({ runtime }: WorkspaceHeaderProps) {
           className="workspace-package-button"
           variant="ghost"
           size="compact"
-          aria-label={browserOpen ? "Close browser" : "Open browser"}
+          aria-label={browserOpen ? "Hide browser" : "Show browser"}
           aria-pressed={browserOpen}
           title="Browser (Ctrl+Shift+B)"
-          onClick={() => void browserStore.togglePane()}
+          onClick={() => dockStore.toggle("browser")}
         >
           <Globe size={13} />
           <span>Browser</span>

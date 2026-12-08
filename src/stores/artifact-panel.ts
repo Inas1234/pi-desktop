@@ -1,21 +1,22 @@
 import { useSyncExternalStore } from "react";
 
+import { dockStore } from "@/stores/dock-store";
+
 /**
- * Ephemeral UI state for the artifacts side panel. Artifact data itself is derived from the
- * active transcript (see `@/lib/artifacts`), so this store only tracks visibility and selection.
+ * Ephemeral UI state for the Artifacts tab of the dock. Artifact data itself is derived from
+ * the active transcript (see `@/lib/artifacts`), so this store only tracks the selection and
+ * which of its two views is showing. Visibility belongs to the dock (dock-store.ts).
  */
 
 export type ArtifactPanelTab = "artifacts" | "plan";
 
 export interface ArtifactPanelState {
-  open: boolean;
   tab: ArtifactPanelTab;
   selectedKey: string | null;
   selectedVersionId: string | null;
 }
 
 const initialState: ArtifactPanelState = {
-  open: false,
   tab: "artifacts",
   selectedKey: null,
   selectedVersionId: null,
@@ -36,22 +37,18 @@ export const artifactPanel = {
     return () => listeners.delete(listener);
   },
   show(key: string | null = null, versionId: string | null = null) {
-    set({ open: true, tab: "artifacts", selectedKey: key, selectedVersionId: versionId });
+    set({ tab: "artifacts", selectedKey: key, selectedVersionId: versionId });
+    dockStore.show("artifacts");
   },
   showPlan() {
-    set({ open: true, tab: "plan" });
+    set({ tab: "plan" });
+    dockStore.show("artifacts");
   },
   select(key: string | null, versionId: string | null = null) {
     set({ selectedKey: key, selectedVersionId: versionId });
   },
   setTab(tab: ArtifactPanelTab) {
     set({ tab });
-  },
-  toggle() {
-    set({ open: !state.open });
-  },
-  close() {
-    set({ open: false });
   },
   reset() {
     state = initialState;
