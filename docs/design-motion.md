@@ -103,13 +103,23 @@ dialog costs nothing.
 ## Hover, press, and focus
 
 - Hover changes colour, background, or border. It never moves or resizes the element.
-- Icon and compact buttons scale to `0.94` while pressed. Text buttons do not scale.
+- Every enabled control shows `cursor: pointer`, from one base rule in `src/styles.css`. Disabled
+  controls show `not-allowed`. The window controls keep the arrow, as native title-bar buttons do.
+  Use a real `<button>` or `<a href>` and the cursor comes for free.
+- Pressed is one step past hover: a darker background or lower opacity on text buttons, and a
+  `0.94` scale on icon and compact buttons. Text buttons do not scale.
+- Do not dim a control at rest with `opacity` to make it quieter. Icons and control edges need 3:1
+  against their background, and a muted icon at reduced opacity falls under it.
 - Focus rings come from one global rule: `outline: 1px solid var(--ring)` with a `1px` offset on
   `:focus-visible`, and a `-1px` offset for rows that sit flush inside a list or a clipped
   container. New controls get this automatically. Add a full-width row to the inset list in
   `src/styles.css` rather than writing a new outline. Never remove the outline without replacing
   it.
-- Text inputs show focus by changing their border to `var(--ring)`.
+- Text inputs, and wrappers around a borderless input or select, show focus by changing their
+  border to `var(--ring)`. `--ring` is at least 3:1 on every surface in both themes; `--faint` and
+  `--border` are not, so they cannot carry focus.
+- Focus must not look the same as hover. A `:hover, :focus-visible` rule that ends in
+  `outline: none` hides the ring from keyboard users.
 
 ## Reduced motion
 

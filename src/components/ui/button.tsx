@@ -8,11 +8,12 @@ const buttonVariants = cva(
   {
     variants: {
       variant: {
-        primary: "bg-[var(--fg)] text-[var(--canvas)] hover:opacity-85",
+        primary: "bg-[var(--fg)] text-[var(--canvas)] hover:opacity-85 active:opacity-70",
         secondary:
-          "border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] hover:bg-[var(--subtle)]",
-        ghost: "text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--fg)]",
-        danger: "bg-[var(--error)] text-white hover:opacity-85",
+          "border-[var(--border)] bg-[var(--surface)] text-[var(--fg)] hover:bg-[var(--subtle)] active:bg-[var(--hover)]",
+        ghost:
+          "text-[var(--muted)] hover:bg-[var(--hover)] hover:text-[var(--fg)] active:bg-[var(--border)]",
+        danger: "bg-[var(--error)] text-white hover:opacity-85 active:opacity-70",
       },
       size: {
         default: "h-8 px-3",

@@ -81,6 +81,31 @@ textarea {
   outline: 1px solid var(--ring);
   outline-offset: 1px;
 }
+/* Tailwind's reset gives buttons the arrow cursor. The window controls keep it, as
+   native title-bar buttons do. */
+:where(
+  button:not(.window-controls *),
+  a[href],
+  summary,
+  select,
+  label[for],
+  [role="button"],
+  [role="option"],
+  [role="menuitem"],
+  [role="menuitemradio"],
+  [role="menuitemcheckbox"],
+  [role="tab"],
+  [role="switch"]
+) {
+  cursor: pointer;
+}
+:where(button, select, [role="button"], [role="option"], [role="menuitem"]):where(
+  :disabled,
+  [aria-disabled="true"],
+  [data-disabled]
+) {
+  cursor: not-allowed;
+}
 :where(
   .session-row-open,
   .project-toggle,
@@ -360,7 +385,7 @@ textarea {
   color: var(--muted);
 }
 .session-search:focus-within {
-  border-color: var(--border);
+  border-color: var(--ring);
   background: var(--surface);
 }
 .session-search input {
@@ -1207,11 +1232,6 @@ textarea {
   top: 5px;
   right: 5px;
   z-index: 1;
-  opacity: 0.55;
-}
-.code-block:hover .code-copy,
-.code-copy:focus-visible {
-  opacity: 1;
 }
 .reasoning-row {
   margin: 0 0 10px;
@@ -1506,7 +1526,6 @@ textarea {
   z-index: 1;
   border-color: var(--faint);
   color: var(--fg);
-  outline: none;
 }
 .subagent-avatar > span {
   position: absolute;
@@ -1555,7 +1574,6 @@ textarea {
 }
 .subagent-row:hover,
 .subagent-row:focus-visible {
-  outline: none;
   background: var(--hover);
 }
 .subagent-row-state {
@@ -2574,8 +2592,9 @@ textarea {
   color: var(--muted);
   background: var(--subtle);
 }
-.package-catalog-search:focus-within {
-  border-color: var(--faint);
+.package-catalog-search:focus-within,
+.package-catalog-filters label:focus-within {
+  border-color: var(--ring);
 }
 .package-catalog-search input,
 .package-catalog-filters select {
