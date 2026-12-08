@@ -1461,6 +1461,12 @@ export const appStore = {
     );
     if (settings) patch({ settings });
   },
+  /** Re-reads the Pi version, e.g. after Pi was updated from the package manager. */
+  async refreshEnvironment() {
+    const environment = await withError(() => desktop.diagnosePi());
+    if (environment) patch({ environment });
+    return environment;
+  },
   async updateSettings(values: Partial<AppSettings>) {
     const settings = await withError(() => desktop.updateSettings(values));
     if (!settings) return;

@@ -1,6 +1,7 @@
 import { KeyRound, LoaderCircle, LogIn, Plus, TriangleAlert, UserRound } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 
+import { AccountLoginPanel, useEscapeWithin } from "@/components/account-login-panel";
 import { accountStatusLabel } from "@/components/account-picker";
 import { Button } from "@/components/ui/button";
 import type { AccountView, NewAccountRequest } from "@/lib/types";
@@ -21,15 +22,32 @@ export function AccountsSettings() {
   const [editing, setEditing] = useState<Editing>(null);
   const [draft, setDraft] = useState("");
   const editInput = useRef<HTMLInputElement>(null);
+  const editForm = useRef<HTMLFormElement>(null);
   const editInputId = useId();
+  // The Pi default account can sign in to any provider, so it asks which one first.
+  const [choosingProvider, setChoosingProvider] = useState(false);
+  const providerChoice = useRef<HTMLFieldSetElement>(null);
+  const piLoginButton = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     if (editing) editInput.current?.focus();
   }, [editing]);
 
   useEffect(() => {
+    if (choosingProvider) providerChoice.current?.querySelector("button")?.focus();
+  }, [choosingProvider]);
+
+  const closeEditor = useCallback(() => setEditing(null), []);
+  const closeProviderChoice = useCallback(() => {
+    setChoosingProvider(false);
+    piLoginButton.current?.focus();
+  }, []);
+  useEscapeWithin(editForm, closeEditor);
+  useEscapeWithin(providerChoice, closeProviderChoice);
+
+  useEffect(() => {
     void accountsStore.refresh();
-    // Returning from the browser or Pi's sign-in window is the moment status changes.
+    // Returning from the browser is the moment status changes.
     const refresh = () => void accountsStore.refresh();
     window.addEventListener("focus", refresh);
     return () => window.removeEventListener("focus", refresh);
@@ -82,7 +100,9 @@ export function AccountsSettings() {
         {data?.accounts.map((account) => {
           const isDefault = data.defaultAccountId === account.id;
           const editingThis = editing?.accountId === account.id;
-          const pending = Boolean(signingIn[account.id]);
+          const session = signingIn[account.id];
+          const pending = Boolean(session);
+          const isPiDefault = account.id === PI_DEFAULT_ACCOUNT_ID;
           const needsSignIn = accountNeedsSignIn(account);
           const isKey = account.kind === "api_key";
           return (
@@ -115,7 +135,14 @@ export function AccountsSettings() {
                   {pending ? "Signing in…" : accountStatusLabel(account)}
                 </span>
               </div>
-              {needsSignIn && (
+              {session && (
+                <AccountLoginPanel
+                  accountId={account.id}
+                  accountLabel={account.label}
+                  session={session}
+                />
+              )}
+              {needsSignIn && !pending && (
                 <div className="account-attention">
                   <p>
                     <TriangleAlert size={12} aria-hidden="true" />
@@ -133,15 +160,9 @@ export function AccountsSettings() {
                     <Button
                       size="sm"
                       variant="primary"
-                      disabled={pending}
                       onClick={() => void accountsStore.signIn(account.id)}
                     >
-                      {pending ? (
-                        <LoaderCircle className="spin" size={13} aria-hidden="true" />
-                      ) : (
-                        <LogIn size={13} aria-hidden="true" />
-                      )}
-                      Sign in
+                      <LogIn size={13} aria-hidden="true" /> Sign in
                     </Button>
                   )}
                 </div>
@@ -149,6 +170,7 @@ export function AccountsSettings() {
               {editingThis && (
                 <form
                   className="account-inline-editor"
+                  ref={editForm}
                   onSubmit={(event) => {
                     event.preventDefault();
                     void commitEdit(account);
@@ -167,85 +189,111 @@ export function AccountsSettings() {
                     value={draft}
                     placeholder={editing.mode === "rename" ? "Account name" : "Paste API key"}
                     onChange={(event) => setDraft(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Escape") {
-                        event.stopPropagation();
-                        setEditing(null);
-                      }
-                    }}
                   />
                   <div>
                     <Button size="sm" variant="primary" type="submit" disabled={!draft.trim()}>
                       Save
                     </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      type="button"
-                      onClick={() => setEditing(null)}
-                    >
+                    <Button size="sm" variant="ghost" type="button" onClick={closeEditor}>
                       Cancel
                     </Button>
                   </div>
                 </form>
               )}
-              <div className="account-actions">
-                {!isKey && !needsSignIn && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    disabled={pending}
-                    onClick={() => void accountsStore.signIn(account.id)}
-                  >
-                    {pending && <LoaderCircle className="spin" size={13} aria-hidden="true" />}
-                    {account.kind === "pi_default"
-                      ? "Pi login"
-                      : account.status === "signed_in"
-                        ? "Sign in again"
-                        : "Sign in"}
+              {isPiDefault && choosingProvider && !pending && (
+                <fieldset
+                  className="account-provider-choice"
+                  ref={providerChoice}
+                  aria-label="Sign in to Pi with"
+                >
+                  <span aria-hidden="true">Sign in to Pi with</span>
+                  {data.loginProviders.length === 0 && <span>No providers are available.</span>}
+                  {data.loginProviders.map((provider) => (
+                    <Button
+                      key={provider.id}
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => {
+                        setChoosingProvider(false);
+                        void accountsStore.signIn(PI_DEFAULT_ACCOUNT_ID, provider.id);
+                      }}
+                    >
+                      {provider.name}
+                    </Button>
+                  ))}
+                  <Button size="sm" variant="ghost" onClick={closeProviderChoice}>
+                    Cancel
                   </Button>
-                )}
-                {isKey && !needsSignIn && (
-                  <Button size="sm" variant="ghost" onClick={() => startEditing(account.id, "key")}>
-                    Replace key
-                  </Button>
-                )}
-                {account.id !== PI_DEFAULT_ACCOUNT_ID && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => startEditing(account.id, "rename", account.label)}
-                  >
-                    Rename
-                  </Button>
-                )}
-                {!isDefault && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => void accountsStore.setDefault(account.id)}
-                  >
-                    Make default
-                  </Button>
-                )}
-                {account.id !== PI_DEFAULT_ACCOUNT_ID && (
-                  <Button
-                    className="account-remove"
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      if (
-                        confirm(
-                          `Remove the account "${account.label}"? Its key or Pi login is removed from this computer (login files go to the Recycle Bin). Sessions are kept.`,
+                </fieldset>
+              )}
+              {!pending && (
+                <div className="account-actions">
+                  {!isKey && !needsSignIn && isPiDefault && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      ref={piLoginButton}
+                      aria-expanded={choosingProvider}
+                      onClick={() => setChoosingProvider((value) => !value)}
+                    >
+                      Pi login
+                    </Button>
+                  )}
+                  {!isKey && !needsSignIn && !isPiDefault && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void accountsStore.signIn(account.id)}
+                    >
+                      {account.status === "signed_in" ? "Sign in again" : "Sign in"}
+                    </Button>
+                  )}
+                  {isKey && !needsSignIn && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => startEditing(account.id, "key")}
+                    >
+                      Replace key
+                    </Button>
+                  )}
+                  {account.id !== PI_DEFAULT_ACCOUNT_ID && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => startEditing(account.id, "rename", account.label)}
+                    >
+                      Rename
+                    </Button>
+                  )}
+                  {!isDefault && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void accountsStore.setDefault(account.id)}
+                    >
+                      Make default
+                    </Button>
+                  )}
+                  {account.id !== PI_DEFAULT_ACCOUNT_ID && (
+                    <Button
+                      className="account-remove"
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => {
+                        if (
+                          confirm(
+                            `Remove the account "${account.label}"? Its key or Pi login is removed from this computer (login files go to the Recycle Bin). Sessions are kept.`,
+                          )
                         )
-                      )
-                        void accountsStore.remove(account.id);
-                    }}
-                  >
-                    Remove
-                  </Button>
-                )}
-              </div>
+                          void accountsStore.remove(account.id);
+                      }}
+                    >
+                      Remove
+                    </Button>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}
@@ -365,8 +413,8 @@ function AddAccountForm({
         </label>
       ) : (
         <p className="account-form-hint">
-          Pi opens in a new window. Type the <code>/login</code> command it shows, finish in your
-          browser, then type <code>/quit</code>. Status updates when the window closes.
+          You sign in on the provider's page in your browser. If Pi needs a code from you, it asks
+          for it here.
         </p>
       )}
       <div className="account-form-actions">

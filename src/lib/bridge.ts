@@ -14,6 +14,7 @@ import type {
   ConnectorInput,
   ConnectorRecord,
   FileDiff,
+  LoginEvent,
   NewAccountRequest,
   PackageCatalogPage,
   PackageCatalogQuery,
@@ -24,6 +25,7 @@ import type {
   PiEnvironmentReport,
   PiModel,
   PiPackageRecord,
+  PiUpdateReport,
   ProjectRecord,
   ProviderCredentialStatus,
   SessionPage,
@@ -132,6 +134,7 @@ export const desktop = {
       onProgress: channel,
     });
   },
+  checkPiUpdate: () => call<PiUpdateReport>("check_pi_update"),
   cancelPiPackageOperation: (operationId: string) =>
     call<boolean>("cancel_pi_package_operation", { operationId }),
   reloadPiResources: (projectId: string) => call<string[]>("reload_pi_resources", { projectId }),
@@ -145,7 +148,6 @@ export const desktop = {
   dismissNotification: (key: string) => call<void>("dismiss_notification", { key }),
   getSettings: () => call<AppSettings>("get_settings"),
   updateSettings: (patch: Partial<AppSettings>) => call<AppSettings>("update_settings", { patch }),
-  openPiLogin: () => call<void>("open_pi_login"),
   listAccounts: () => call<AccountsState>("list_accounts"),
   addAccount: (request: NewAccountRequest, secret: string | null) =>
     call<AccountsState>("add_account", { request, secret }),
@@ -156,9 +158,23 @@ export const desktop = {
     call<AccountsState>("set_account_key", { accountId, secret }),
   setDefaultAccount: (accountId: string) =>
     call<AccountsState>("set_default_account", { accountId }),
-  /** Resolves when the Pi sign-in window closes. */
-  startAccountLogin: (accountId: string) =>
-    call<AccountsState>("start_account_login", { accountId }),
+  /**
+   * Runs Pi's sign-in for an account without a console window. `provider` is required for the
+   * Pi default account. Resolves with fresh account state when sign-in finishes.
+   */
+  async startAccountLogin(
+    accountId: string,
+    provider: string | null,
+    onEvent: (event: LoginEvent) => void,
+  ) {
+    if (!isTauri()) throw new Error("Sign-in is available in the desktop app");
+    const channel = new Channel<LoginEvent>();
+    channel.onmessage = onEvent;
+    return invoke<AccountsState>("start_account_login", { accountId, provider, onEvent: channel });
+  },
+  answerAccountLogin: (accountId: string, promptId: number, value: string) =>
+    call<void>("answer_account_login", { accountId, promptId, value }),
+  cancelAccountLogin: (accountId: string) => call<void>("cancel_account_login", { accountId }),
   setProjectAccount: (projectId: string, accountId: string) =>
     call<AccountsState>("set_project_account", { projectId, accountId }),
   listConnectors: () => call<ConnectorRecord[]>("list_connectors"),

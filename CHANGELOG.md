@@ -25,7 +25,15 @@ All notable changes to Pi Desktop are documented here.
   (`browser_navigate`, `browser_read`, `browser_screenshot`, `browser_click`, `browser_type`,
   `browser_tabs`) over an authenticated loopback bridge.
 
+- Built-in Pi updater in the package manager: check npm on demand, update Pi to the newest
+  release this build supports (pinned, through Pi's own installer logic), and refresh Pi's model
+  catalogs. Newer unsupported Pi series are reported, not installed.
+
 ### Fixed
+
+- Signing in to a subscription account opened a visible Pi console where you had to type `/login`.
+  Sign-in now runs Pi's own login in the background; the browser opens on its own and any code Pi
+  needs is entered in Settings. The external "Pi login" terminal button was removed.
 
 - The package catalog showed only an error because pi.dev now rejects non-browser clients with a
   challenge (HTTP 403). The catalog now reads the same `pi-package` packages from the public npm

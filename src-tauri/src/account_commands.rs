@@ -3,7 +3,7 @@
 
 use std::sync::Arc;
 
-use tauri::State;
+use tauri::{State, ipc::Channel};
 
 use crate::{
     accounts::{
@@ -13,9 +13,10 @@ use crate::{
     commands::AppState,
     config::ConfigStore,
     credentials::pi_agent_dir,
-    diagnostics::require_pi,
+    diagnostics::{pi_package_root, require_pi},
     error::{AppError, AppResult},
     manager::ProjectManager,
+    pi_login::{self, LoginEvent, LoginRequest},
 };
 
 async fn snapshot(manager: &Arc<ProjectManager>) -> AppResult<AccountsState> {
@@ -188,18 +189,39 @@ pub async fn set_default_account(
     snapshot(manager).await
 }
 
-/// Opens Pi's own sign-in for the account and resolves once that window is closed.
+/// Runs Pi's own sign-in for the account without a console window. Pi's prompts and browser
+/// hand-off stream to `on_event`; answers come back through `answer_account_login`. The default
+/// account signs in to `provider`; named accounts use their own provider.
 #[tauri::command]
 pub async fn start_account_login(
     account_id: String,
+    provider: Option<String>,
+    on_event: Channel<LoginEvent>,
     state: State<'_, AppState>,
 ) -> AppResult<AccountsState> {
     let manager = &state.manager;
     let pi = require_pi(manager.config.settings().pi_path)?;
+    let pi_root = pi_package_root(&pi).ok_or_else(|| {
+        AppError::Message(
+            "Pi Desktop could not find the installed Pi package next to the pi command. Reinstall Pi globally with npm or pnpm, or choose pi.cmd in Settings.".into(),
+        )
+    })?;
+    let node = which::which("node").map_err(|_| {
+        AppError::Message("Signing in needs Node.js on PATH, the same Node.js that runs Pi.".into())
+    })?;
     let accounts = manager.config.accounts();
     let _guard = LoginGuard::acquire(&account_id)?;
-    if account_id == PI_DEFAULT_ACCOUNT_ID {
-        accounts::run_pi_login(&pi, None, &pi_agent_dir()).await?;
+    let (provider, agent_dir, cleared_env) = if account_id == PI_DEFAULT_ACCOUNT_ID {
+        let provider = provider
+            .filter(|provider| {
+                accounts::login_providers()
+                    .iter()
+                    .any(|option| option.id == *provider)
+            })
+            .ok_or_else(|| {
+                AppError::Message("Choose a subscription provider to sign in to".into())
+            })?;
+        (provider, pi_agent_dir(), Vec::new())
     } else {
         let profile = accounts
             .profile(&account_id)
@@ -215,11 +237,45 @@ pub async fn start_account_login(
             .await
             .map_err(|error| AppError::Message(format!("Account setup failed: {error}")))??;
         }
-        accounts::run_pi_login(&pi, Some(&profile.provider), &overlay).await?;
-    }
+        let cleared = accounts::provider_env_vars(&profile.provider);
+        (profile.provider, overlay, cleared)
+    };
+    let helper = {
+        let directory = manager.config.directory();
+        tokio::task::spawn_blocking(move || pi_login::install_helper(&directory))
+            .await
+            .map_err(|error| AppError::Message(format!("Sign-in setup failed: {error}")))??
+    };
+    pi_login::run(
+        LoginRequest {
+            account_id: &account_id,
+            node: &node,
+            helper: &helper,
+            pi_root: &pi_root,
+            provider: &provider,
+            agent_dir: &agent_dir,
+            cleared_env,
+        },
+        move |event| {
+            let _ = on_event.send(event);
+        },
+    )
+    .await?;
     let affected = projects_using(manager, &manager.config.accounts(), &account_id);
     manager.restart_settled_projects(&affected).await;
     snapshot(manager).await
+}
+
+/// Answers a prompt from a running sign-in.
+#[tauri::command]
+pub fn answer_account_login(account_id: String, prompt_id: u64, value: String) -> AppResult<()> {
+    pi_login::answer(&account_id, prompt_id, &value)
+}
+
+/// Cancels a running sign-in. Pi stops the flow and nothing is stored.
+#[tauri::command]
+pub fn cancel_account_login(account_id: String) -> AppResult<()> {
+    pi_login::cancel(&account_id)
 }
 
 /// Switches the account a project chats with. The Pi process restarts on the same session file,

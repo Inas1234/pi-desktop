@@ -1,7 +1,15 @@
+import { openUrl } from "@tauri-apps/plugin-opener";
 import { useSyncExternalStore } from "react";
 
 import { desktop } from "@/lib/bridge";
-import type { AccountsState, AccountView, NewAccountRequest, PiModel } from "@/lib/types";
+import type {
+  AccountsState,
+  AccountView,
+  LoginEvent,
+  LoginLink,
+  NewAccountRequest,
+  PiModel,
+} from "@/lib/types";
 import { appStore } from "@/stores/app-store";
 
 /**
@@ -14,8 +22,65 @@ export interface AccountsStoreState {
   loading: boolean;
   /** projectId → account id being switched to. */
   switching: Record<string, string>;
-  /** account id → a Pi sign-in window is open. */
-  signingIn: Record<string, boolean>;
+  /** account id → Pi sign-in running in the background for that account. */
+  signingIn: Record<string, LoginSession>;
+}
+
+export type LoginPrompt = Extract<LoginEvent, { type: "prompt" }>;
+
+/** What the settings UI shows while Pi signs an account in. */
+export interface LoginSession {
+  provider: string | null;
+  /** Latest progress or info line from Pi. */
+  message: string | null;
+  links: LoginLink[];
+  authUrl: string | null;
+  instructions: string | null;
+  deviceCode: { userCode: string; verificationUri: string } | null;
+  /** The question Pi is waiting on, if any. */
+  prompt: LoginPrompt | null;
+}
+
+export function newLoginSession(provider: string | null): LoginSession {
+  return {
+    provider,
+    message: null,
+    links: [],
+    authUrl: null,
+    instructions: null,
+    deviceCode: null,
+    prompt: null,
+  };
+}
+
+/** Folds one sign-in event into the session. Pure, so it is tested directly. */
+export function reduceLogin(session: LoginSession, event: LoginEvent): LoginSession {
+  switch (event.type) {
+    case "info":
+      return { ...session, message: event.message, links: event.links };
+    case "progress":
+      return { ...session, message: event.message };
+    case "auth_url":
+      return { ...session, authUrl: event.url, instructions: event.instructions };
+    case "device_code":
+      return {
+        ...session,
+        deviceCode: { userCode: event.userCode, verificationUri: event.verificationUri },
+      };
+    case "prompt":
+      return { ...session, prompt: event };
+    case "prompt_cancelled":
+      return session.prompt?.id === event.id ? { ...session, prompt: null } : session;
+    default:
+      return session;
+  }
+}
+
+/** Accounts whose sign-in the user cancelled, so the resulting error is not shown. */
+const cancelledLogins = new Set<string>();
+
+function openInBrowser(url: string) {
+  openUrl(url).catch((error: unknown) => appStore.showError(errorMessage(error)));
 }
 
 export const PI_DEFAULT_ACCOUNT_ID = "pi-default";
@@ -147,15 +212,58 @@ export const accountsStore = {
   setDefault(accountId: string) {
     return apply(() => desktop.setDefaultAccount(accountId));
   },
-  /** Opens Pi's own sign-in window; status refreshes when the window closes. */
-  async signIn(accountId: string) {
+  /**
+   * Runs Pi's sign-in for the account in the background (no console window). Pi's browser page
+   * opens automatically; questions Pi asks show in settings until answered or cancelled.
+   * `provider` is needed only for the Pi default account.
+   */
+  async signIn(accountId: string, provider: string | null = null) {
     if (state.signingIn[accountId]) return;
-    patch({ signingIn: { ...state.signingIn, [accountId]: true } });
+    cancelledLogins.delete(accountId);
+    patch({ signingIn: { ...state.signingIn, [accountId]: newLoginSession(provider) } });
+    const onEvent = (event: LoginEvent) => {
+      const current = state.signingIn[accountId];
+      if (!current) return;
+      if (event.type === "auth_url" && current.authUrl !== event.url) openInBrowser(event.url);
+      if (event.type === "device_code" && !current.deviceCode) {
+        openInBrowser(event.verificationUri);
+      }
+      patch({ signingIn: { ...state.signingIn, [accountId]: reduceLogin(current, event) } });
+    };
     try {
-      await apply(() => desktop.startAccountLogin(accountId));
+      const data = await desktop.startAccountLogin(accountId, provider, onEvent);
+      patch({ data });
+    } catch (error) {
+      if (!cancelledLogins.has(accountId)) appStore.showError(errorMessage(error));
+      void this.refresh();
     } finally {
+      cancelledLogins.delete(accountId);
       patch({ signingIn: withoutKey(state.signingIn, accountId) });
     }
+  },
+  /** Sends the answer to the question Pi is waiting on. */
+  async answerLogin(accountId: string, value: string) {
+    const session = state.signingIn[accountId];
+    if (!session?.prompt) return;
+    const promptId = session.prompt.id;
+    patch({ signingIn: { ...state.signingIn, [accountId]: { ...session, prompt: null } } });
+    try {
+      await desktop.answerAccountLogin(accountId, promptId, value);
+    } catch (error) {
+      appStore.showError(errorMessage(error));
+    }
+  },
+  async cancelLogin(accountId: string) {
+    if (!state.signingIn[accountId]) return;
+    cancelledLogins.add(accountId);
+    try {
+      await desktop.cancelAccountLogin(accountId);
+    } catch (error) {
+      appStore.showError(errorMessage(error));
+    }
+  },
+  openLoginPage(url: string) {
+    openInBrowser(url);
   },
   /**
    * Switches the project's account. Rust refuses while Pi is working and otherwise restarts Pi on

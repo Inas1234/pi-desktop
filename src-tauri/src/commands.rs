@@ -5,17 +5,16 @@ use tauri::{State, ipc::Channel};
 use uuid::Uuid;
 
 use crate::{
-    connectors::{ConnectorChangeResult, ConnectorInput, ConnectorManager, ConnectorRecord},
     changes::{self, ChangesReport, FileDiff},
-    credentials::pi_agent_dir,
+    connectors::{ConnectorChangeResult, ConnectorInput, ConnectorManager, ConnectorRecord},
     error::{AppError, AppResult},
     manager::ProjectManager,
     models::{
         AppEvent, AppSettings, BootstrapState, PackageCatalogPage, PackageCatalogQuery,
         PackageOperationRequest, PackageOperationResult, PackageProgress, PackageScope,
-        PiEnvironmentReport, PiPackageRecord, ProjectRecord, PromptImage, ProviderCredentialStatus,
-        SessionPage, SessionSummary, SettingsPatch, TerminalEvent, TerminalInfo, TerminalShell,
-        TerminalShellOption,
+        PiEnvironmentReport, PiPackageRecord, PiUpdateReport, ProjectRecord, PromptImage,
+        ProviderCredentialStatus, SessionPage, SessionSummary, SettingsPatch, TerminalEvent,
+        TerminalInfo, TerminalShell, TerminalShellOption,
     },
     packages::PiPackageManager,
     sessions,
@@ -437,41 +436,6 @@ pub fn dismiss_notification(key: String, state: State<'_, AppState>) -> AppResul
 }
 
 #[tauri::command]
-pub fn open_pi_login(state: State<'_, AppState>) -> AppResult<()> {
-    let pi = crate::diagnostics::require_pi(state.manager.config.settings().pi_path)?;
-    let working_directory = pi_agent_dir();
-    #[cfg(windows)]
-    {
-        if let Ok(terminal) = which::which("wt.exe") {
-            std::process::Command::new(terminal)
-                .arg("-d")
-                .arg(&working_directory)
-                .arg(pi)
-                .env("PI_SKIP_VERSION_CHECK", "1")
-                .env("PI_TELEMETRY", "0")
-                .spawn()?;
-            return Ok(());
-        }
-        std::process::Command::new("cmd.exe")
-            .arg("/D")
-            .arg("/K")
-            .arg(pi)
-            .current_dir(working_directory)
-            .env("PI_SKIP_VERSION_CHECK", "1")
-            .env("PI_TELEMETRY", "0")
-            .spawn()?;
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (pi, working_directory);
-        Err(AppError::Message(
-            "External login terminal is implemented for Windows in v1".into(),
-        ))
-    }
-}
-
-#[tauri::command]
 pub async fn list_pi_packages(
     project_id: String,
     state: State<'_, AppState>,
@@ -485,6 +449,12 @@ pub async fn browse_pi_package_catalog(
     state: State<'_, AppState>,
 ) -> AppResult<PackageCatalogPage> {
     state.packages.browse_catalog(query).await
+}
+
+/// Compares the installed Pi CLI with npm. Only runs when the user checks.
+#[tauri::command]
+pub async fn check_pi_update(state: State<'_, AppState>) -> AppResult<PiUpdateReport> {
+    state.packages.check_pi_update().await
 }
 
 #[tauri::command]

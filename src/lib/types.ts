@@ -264,7 +264,28 @@ export interface PackageCatalogPage {
   to: number;
 }
 
-export type PackageOperationKind = "install" | "remove" | "update" | "update_all";
+export type PackageOperationKind =
+  | "install"
+  | "remove"
+  | "update"
+  | "update_all"
+  /** `pi update --models`. */
+  | "refresh_models"
+  /** Reinstall Pi at the exact version in `source`; Rust re-checks it is supported. */
+  | "update_pi";
+
+/** `check_pi_update`: the installed Pi CLI against npm, fetched only on request. */
+export interface PiUpdateReport {
+  installed: string | null;
+  latest: string | null;
+  latestCompatible: string | null;
+  /** e.g. "0.80": the Pi series this build drives. */
+  supportedSeries: string;
+  updateAvailable: boolean;
+  /** npm's latest when it is past the supported series and needs a newer Pi Desktop. */
+  newerUnsupported: string | null;
+  canUpdate: boolean;
+}
 
 export interface PackageOperationRequest {
   kind: PackageOperationKind;
@@ -454,6 +475,35 @@ export interface AccountsState {
   loginProviders: ProviderOption[];
   keyProviders: ProviderOption[];
 }
+
+/** Events from Pi's sign-in, run without a console window (`start_account_login`). */
+export type LoginPromptKind = "text" | "secret" | "select" | "manual_code";
+
+export interface LoginPromptOption {
+  id: string;
+  label: string;
+  description: string | null;
+}
+
+export interface LoginLink {
+  url: string;
+  label: string | null;
+}
+
+export type LoginEvent =
+  | { type: "info"; message: string; links: LoginLink[] }
+  | { type: "auth_url"; url: string; instructions: string | null }
+  | { type: "device_code"; userCode: string; verificationUri: string }
+  | { type: "progress"; message: string }
+  | {
+      type: "prompt";
+      id: number;
+      kind: LoginPromptKind;
+      message: string;
+      placeholder: string | null;
+      options: LoginPromptOption[];
+    }
+  | { type: "prompt_cancelled"; id: number };
 
 export interface NewAccountRequest {
   label: string;

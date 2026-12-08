@@ -194,6 +194,22 @@ pub fn parse_version_output(raw: &str) -> Option<Version> {
 /// Covers npm/pnpm shims next to `node_modules`, bun's `~/.bun/bin` → `~/.bun/install/global`,
 /// and symlinked `dist/cli.js` entries.
 fn installed_package(executable: &Path) -> Option<(RuntimeKind, Version)> {
+    installed_package_root(executable).map(|(kind, version, _)| (kind, version))
+}
+
+/// The installed upstream Pi package folder for an executable, used to load Pi's own SDK.
+pub fn pi_package_root(executable: &Path) -> Option<PathBuf> {
+    installed_pi(executable).map(|(_, root)| root)
+}
+
+/// The installed upstream Pi version and package folder (not oh-my-pi).
+pub fn installed_pi(executable: &Path) -> Option<(Version, PathBuf)> {
+    installed_package_root(executable)
+        .filter(|(kind, _, _)| *kind == RuntimeKind::Pi)
+        .map(|(_, version, root)| (version, root))
+}
+
+fn installed_package_root(executable: &Path) -> Option<(RuntimeKind, Version, PathBuf)> {
     let mut candidates = Vec::new();
     for kind in [RuntimeKind::Pi, RuntimeKind::OhMyPi] {
         let relative = Path::new("node_modules")
@@ -213,7 +229,7 @@ fn installed_package(executable: &Path) -> Option<(RuntimeKind, Version)> {
     }
 
     candidates.into_iter().find_map(|candidate| {
-        let bytes = fs::read(candidate).ok()?;
+        let bytes = fs::read(&candidate).ok()?;
         let manifest = serde_json::from_slice::<serde_json::Value>(&bytes).ok()?;
         let kind = match manifest.get("name").and_then(serde_json::Value::as_str)? {
             PI_PACKAGE => RuntimeKind::Pi,
@@ -223,11 +239,15 @@ fn installed_package(executable: &Path) -> Option<(RuntimeKind, Version)> {
         Some((
             kind,
             Version::parse(manifest.get("version")?.as_str()?).ok()?,
+            candidate.parent()?.to_path_buf(),
         ))
     })
 }
 
-fn is_compatible_version(version: &Version) -> bool {
+/// The Pi release series this build drives; shown when a newer series is out.
+pub const SUPPORTED_PI_SERIES: &str = "0.80";
+
+pub fn is_compatible_version(version: &Version) -> bool {
     version.major == 0 && version.minor == 80
 }
 

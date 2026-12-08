@@ -117,6 +117,12 @@ There is no embedded Node backend and no second conversation database.
 - Install npm, Git/SSH/HTTPS, and local-path packages through Pi at user or trusted-project scope.
 - Remove or update one package, manually update all packages, cancel long operations, and inspect
   bounded progress output.
+- Check for Pi updates on demand (one request to the npm registry, never in the background), update
+  Pi to the newest release this build supports, and refresh Pi's model catalogs
+  (`pi update --models`). Pi is reinstalled through Pi's own installer logic (npm, pnpm, yarn, or
+  bun, as it was installed) but pinned to that version, because `pi update --self` would move to
+  npm's latest even when it is a series this build cannot drive yet. A newer series is reported as
+  needing a newer Pi Desktop and is never installed.
 - Browse Pi packages in the app, search and filter them by type on demand, and install a catalog
   entry through Pi in one step. The catalog is the same set the [pi.dev gallery](https://pi.dev/packages)
   shows (npm packages tagged `pi-package`), read from the public npm registry search API because
@@ -187,7 +193,8 @@ There is no embedded Node backend and no second conversation database.
   or sign in again. Status shows signed in, sign-in expired, or not signed in.
 - Store supported API keys in Windows Credential Manager.
 - Detect credentials already managed by Pi and report which source takes precedence.
-- Launch Pi's native login flow in an external terminal for OAuth and more complex providers.
+- Sign in to subscriptions through Pi's own login without a console window: the provider's page
+  opens in your browser, and any code or choice Pi asks for appears in Settings.
 - Configure theme, reasoning visibility, Pi executable override, and idle timeout.
 - View and edit the project's `AGENTS.md`/`CLAUDE.md`, `.pi/SYSTEM.md`, parent context files, and
   the global `~/.pi/agent/AGENTS.md` from **Settings → Project instructions** or `/instructions`,
@@ -444,6 +451,7 @@ src-tauri/
   src/sessions.rs          Session discovery, indexing, and paging
   src/accounts.rs          Account profiles, per-account Pi agent directories, launch environment
   src/account_commands.rs  Account Tauri commands (add, switch, sign in, remove)
+  src/pi_login.rs          Windowless Pi sign-in through the embedded pi-helpers/pi-login.mjs
   src/config.rs            Atomic non-secret application configuration
   src/credentials.rs       Windows Credential Manager integration
   src/providers.rs         Supported provider environment-key registry
@@ -484,12 +492,15 @@ keys above, exactly as before accounts existed. Every other account is a named p
 
 - **API-key accounts** keep their key in Windows Credential Manager (target `account:<id>`). Several
   keys for the same provider can coexist.
-- **Subscription accounts** sign in through Pi's own `/login`. Pi stores one credential per provider
+- **Subscription accounts** sign in through Pi's own login. Pi stores one credential per provider
   in `<agent dir>/auth.json` and has no RPC login, so each subscription account gets its own agent
-  directory under `%LOCALAPPDATA%\pi\Pi Desktop\data\accounts\<id>\agent`. **Sign in** opens Pi
-  in a new console window pointed at that directory (`PI_CODING_AGENT_DIR`); type the `/login`
-  command it shows, finish in the browser, then `/quit`. Pi writes the credential itself; status
-  refreshes when the window closes or the app regains focus.
+  directory under `%LOCALAPPDATA%\pi\Pi Desktop\data\accounts\<id>\agent`. **Sign in** runs a
+  small Node helper (embedded in the app, written to `helpers\pi-login.mjs` in the app data folder)
+  that calls the installed Pi package's own `ModelRuntime.login` for that directory, with no
+  console window and inside the app's Job Object. Pi's browser page opens automatically; codes,
+  choices, and device codes Pi asks for are shown in Settings and answered there. Pi writes the
+  credential itself, and status refreshes when sign-in finishes. The Pi default account signs in
+  the same way after you choose a provider.
 
 Account directories share the real agent directory's `settings.json`, `models.json`,
 `keybindings.json`, `SYSTEM.md`, `APPEND_SYSTEM.md` (hard links) and its `sessions`, `extensions`,

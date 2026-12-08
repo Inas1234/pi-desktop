@@ -209,6 +209,28 @@ pub enum PackageOperationKind {
     Remove,
     Update,
     UpdateAll,
+    /// `pi update --models`: refresh Pi's model catalogs.
+    RefreshModels,
+    /// Reinstall the Pi CLI at the exact version in `source`.
+    UpdatePi,
+}
+
+/// On-demand comparison of the installed Pi CLI with the npm registry.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PiUpdateReport {
+    pub installed: Option<String>,
+    /// npm's `latest` tag, whether or not this build supports it.
+    pub latest: Option<String>,
+    /// Newest stable release in the supported series.
+    pub latest_compatible: Option<String>,
+    pub supported_series: String,
+    /// `latest_compatible` is newer than what is installed and Pi can update itself.
+    pub update_available: bool,
+    /// npm's latest is past the supported series, so it needs a newer Pi Desktop.
+    pub newer_unsupported: Option<String>,
+    /// Pi Desktop can run the update (upstream Pi found through its package folder).
+    pub can_update: bool,
 }
 
 #[derive(Debug, Clone, Deserialize)]

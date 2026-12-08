@@ -3,7 +3,6 @@ import {
   Boxes,
   Check,
   Copy,
-  ExternalLink,
   FileText,
   KeyRound,
   ShieldCheck,
@@ -228,9 +227,6 @@ export function SettingsDialog() {
                   and injected only into Pi processes.
                 </p>
               </div>
-              <Button size="sm" variant="ghost" onClick={() => void desktop.openPiLogin()}>
-                <ExternalLink size={13} /> Pi login
-              </Button>
             </div>
             <div className="provider-list">
               {providers.map((provider) => (

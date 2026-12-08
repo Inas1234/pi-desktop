@@ -1,15 +1,20 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { desktop } from "@/lib/bridge";
-import type { AccountsState, AccountView, AppStoreState, PiModel } from "@/lib/types";
+import type { AccountsState, AccountView, AppStoreState, LoginEvent, PiModel } from "@/lib/types";
 import {
   accountForProject,
   accountsStore,
   modelsForAccount,
+  newLoginSession,
   PI_DEFAULT_ACCOUNT_ID,
   pickModelForAccount,
+  reduceLogin,
 } from "@/stores/accounts-store";
 import { appStore, createRuntime } from "@/stores/app-store";
+
+const opener = vi.hoisted(() => ({ openUrl: vi.fn(() => Promise.resolve()) }));
+vi.mock("@tauri-apps/plugin-opener", () => opener);
 
 const piDefault: AccountView = {
   id: PI_DEFAULT_ACCOUNT_ID,
@@ -214,10 +219,78 @@ describe("account switching", () => {
     );
 
     expect(result?.id).toBe("new-max");
-    expect(login).toHaveBeenCalledWith("new-max");
-    expect(accountsStore.getSnapshot().signingIn).toEqual({ "new-max": true });
+    expect(login).toHaveBeenCalledWith("new-max", null, expect.any(Function));
+    expect(Object.keys(accountsStore.getSnapshot().signingIn)).toEqual(["new-max"]);
     finishLogin(accountsState({ accounts: [piDefault, { ...added, status: "signed_in" }] }));
     await vi.waitFor(() => expect(accountsStore.getSnapshot().signingIn).toEqual({}));
     expect(accountsStore.getSnapshot().data?.accounts[1].status).toBe("signed_in");
+  });
+
+  it("opens Pi's sign-in page, relays answers, and hides the error after a cancel", async () => {
+    let emit: (event: LoginEvent) => void = () => undefined;
+    let fail: (error: Error) => void = () => undefined;
+    vi.spyOn(desktop, "startAccountLogin").mockImplementation((_id, _provider, onEvent) => {
+      emit = onEvent;
+      return new Promise((_resolve, reject) => (fail = reject));
+    });
+    const answer = vi.spyOn(desktop, "answerAccountLogin").mockResolvedValue(undefined);
+    const cancel = vi.spyOn(desktop, "cancelAccountLogin").mockResolvedValue(undefined);
+    vi.spyOn(desktop, "listAccounts").mockResolvedValue(accountsState());
+    const showError = vi.spyOn(appStore, "showError").mockImplementation(() => undefined);
+    opener.openUrl.mockClear();
+
+    const done = accountsStore.signIn(PI_DEFAULT_ACCOUNT_ID, "anthropic");
+    emit({ type: "auth_url", url: "https://claude.ai/oauth/authorize?x=1", instructions: null });
+    emit({ type: "auth_url", url: "https://claude.ai/oauth/authorize?x=1", instructions: null });
+    expect(opener.openUrl).toHaveBeenCalledTimes(1);
+
+    emit({
+      type: "prompt",
+      id: 7,
+      kind: "manual_code",
+      message: "Paste the code",
+      placeholder: null,
+      options: [],
+    });
+    expect(accountsStore.getSnapshot().signingIn[PI_DEFAULT_ACCOUNT_ID]?.prompt?.id).toBe(7);
+    await accountsStore.answerLogin(PI_DEFAULT_ACCOUNT_ID, "abc#def");
+    expect(answer).toHaveBeenCalledWith(PI_DEFAULT_ACCOUNT_ID, 7, "abc#def");
+    expect(accountsStore.getSnapshot().signingIn[PI_DEFAULT_ACCOUNT_ID]?.prompt).toBeNull();
+
+    await accountsStore.cancelLogin(PI_DEFAULT_ACCOUNT_ID);
+    expect(cancel).toHaveBeenCalledWith(PI_DEFAULT_ACCOUNT_ID);
+    fail(new Error("Sign-in was cancelled"));
+    await done;
+    expect(showError).not.toHaveBeenCalled();
+    expect(accountsStore.getSnapshot().signingIn).toEqual({});
+  });
+});
+
+describe("reduceLogin", () => {
+  it("keeps the latest message and drops only the prompt that was withdrawn", () => {
+    let session = newLoginSession("openai-codex");
+    session = reduceLogin(session, { type: "progress", message: "Waiting for the browser" });
+    session = reduceLogin(session, {
+      type: "device_code",
+      userCode: "ABCD-1234",
+      verificationUri: "https://github.com/login/device",
+    });
+    session = reduceLogin(session, {
+      type: "prompt",
+      id: 2,
+      kind: "select",
+      message: "Choose",
+      placeholder: null,
+      options: [{ id: "a", label: "A", description: null }],
+    });
+    const unchanged = reduceLogin(session, { type: "prompt_cancelled", id: 1 });
+    expect(unchanged).toBe(session);
+    session = reduceLogin(session, { type: "prompt_cancelled", id: 2 });
+    expect(session).toMatchObject({
+      provider: "openai-codex",
+      message: "Waiting for the browser",
+      deviceCode: { userCode: "ABCD-1234" },
+      prompt: null,
+    });
   });
 });

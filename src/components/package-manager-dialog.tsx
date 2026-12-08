@@ -12,7 +12,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -27,10 +27,12 @@ import type {
   PackageCatalogPage,
   PackageCatalogQuery,
   PackageCatalogType,
+  PackageOperationKind,
   PackageOperationRequest,
   PackageProgress,
   PackageScope,
   PiPackageRecord,
+  PiUpdateReport,
   ProjectRecord,
 } from "@/lib/types";
 import { errorMessage } from "@/lib/utils";
@@ -58,8 +60,40 @@ function formatDownloads(value: number) {
   );
 }
 
+function restartNote(count: number, noneNote = "") {
+  if (count === 0) return noneNote;
+  return ` Restarted ${count} active project${count === 1 ? "" : "s"}.`;
+}
+
+function successNotice(request: PackageOperationRequest, restarted: number) {
+  if (request.kind === "update_pi") {
+    return `Pi updated to ${request.source}.${restartNote(restarted)}`;
+  }
+  if (request.kind === "refresh_models") {
+    return `Model catalogs refreshed.${restartNote(restarted)}`;
+  }
+  return `Pi packages refreshed.${restartNote(restarted, " No running Pi process needed a restart.")}`;
+}
+
+function operationTitle(kind: PackageOperationKind | null) {
+  if (kind === "update_pi") return "Updating Pi";
+  if (kind === "refresh_models") return "Refreshing model catalogs";
+  return "Pi package operation";
+}
+
+/** One line on where the installed Pi stands; the notes under it carry the caveats. */
+function piUpdateStatus(report: PiUpdateReport | null, checking: boolean) {
+  if (!report) return checking ? "Checking npm for a newer Pi…" : "Not checked for updates yet.";
+  if (report.updateAvailable && report.latestCompatible) {
+    return `Pi ${report.latestCompatible} is available.`;
+  }
+  if (!report.installed) return "The installed Pi version could not be read.";
+  return `Pi ${report.installed} is up to date for this Pi Desktop.`;
+}
+
 export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
   const open = useAppStore((snapshot) => snapshot.packagesOpen);
+  const environmentVersion = useAppStore((snapshot) => snapshot.environment?.version ?? null);
   const [view, setView] = useState<"catalog" | "installed">("catalog");
   const [packages, setPackages] = useState<PiPackageRecord[]>([]);
   const [source, setSource] = useState("");
@@ -67,6 +101,11 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
   const [loading, setLoading] = useState(false);
   const [working, setWorking] = useState(false);
   const [operationId, setOperationId] = useState<string | null>(null);
+  const [operationKind, setOperationKind] = useState<PackageOperationKind | null>(null);
+  const [piUpdate, setPiUpdate] = useState<PiUpdateReport | null>(null);
+  const [piChecking, setPiChecking] = useState(false);
+  const [piCheckError, setPiCheckError] = useState<string | null>(null);
+  const piChecked = useRef(false);
   const [progress, setProgress] = useState<PackageProgress[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -113,6 +152,30 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
     }
   }, [open, refresh, loadCatalog]);
 
+  const checkPiUpdate = useCallback(async () => {
+    setPiChecking(true);
+    setPiCheckError(null);
+    try {
+      setPiUpdate(await desktop.checkPiUpdate());
+    } catch (reason) {
+      setPiCheckError(errorMessage(reason));
+    } finally {
+      setPiChecking(false);
+    }
+  }, []);
+
+  // One npm request the first time the Installed view shows per opening; after that only the
+  // button checks again.
+  useEffect(() => {
+    if (!open) {
+      piChecked.current = false;
+      return;
+    }
+    if (view !== "installed" || piChecked.current) return;
+    piChecked.current = true;
+    void checkPiUpdate();
+  }, [open, view, checkPiUpdate]);
+
   async function run(request: PackageOperationRequest) {
     const packageName = request.source?.trim() || "all installed packages";
     const risky =
@@ -121,6 +184,14 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
       risky &&
       !confirm(
         `Continue with ${packageName}? Pi packages can execute arbitrary code with your user permissions.`,
+      )
+    ) {
+      return;
+    }
+    if (
+      request.kind === "update_pi" &&
+      !confirm(
+        `Update Pi to ${request.source}? Running chats pause while Pi is replaced, then restart.`,
       )
     ) {
       return;
@@ -136,6 +207,7 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
 
     setWorking(true);
     setOperationId(null);
+    setOperationKind(request.kind);
     setProgress([]);
     setError(null);
     setNotice(null);
@@ -149,12 +221,12 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
       setNotice(
         result.warnings.length > 0
           ? result.warnings.join(" ")
-          : result.restartedProjectIds.length > 0
-            ? `Pi packages refreshed. Restarted ${result.restartedProjectIds.length} active project${
-                result.restartedProjectIds.length === 1 ? "" : "s"
-              }.`
-            : "Pi packages refreshed. No running Pi process needed a restart.",
+          : successNotice(request, result.restartedProjectIds.length),
       );
+      if (request.kind === "update_pi") {
+        await appStore.refreshEnvironment();
+        void checkPiUpdate();
+      }
     } catch (reason) {
       const message = errorMessage(reason);
       await refresh(true);
@@ -199,6 +271,10 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
       setWorking(false);
     }
   }
+
+  const piInstalled = piUpdate?.installed ?? environmentVersion;
+  const piTarget =
+    piUpdate?.updateAvailable && piUpdate.canUpdate ? piUpdate.latestCompatible : null;
 
   const groups: Array<{ scope: PackageScope; items: PiPackageRecord[] }> = [
     { scope: "user", items: packages.filter((item) => item.scope === "user") },
@@ -282,7 +358,7 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
         {working && progress.length > 0 && (
           <div className="package-progress" aria-live="polite">
             <div>
-              <strong>Pi package operation</strong>
+              <strong>{operationTitle(operationKind)}</strong>
               {operationId && (
                 <Button
                   size="sm"
@@ -503,6 +579,65 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
             </div>
 
             <div className="package-scroll">
+              <section className="package-group" aria-labelledby="package-pi-heading">
+                <div className="package-group-heading">
+                  <h3 id="package-pi-heading">Pi</h3>
+                  <span>{piInstalled ? `${piInstalled} installed` : "Version unknown"}</span>
+                </div>
+                <div className="package-row package-pi">
+                  <div className="package-pi-status" role="status">
+                    <strong>{piUpdateStatus(piUpdate, piChecking)}</strong>
+                    {piUpdate?.updateAvailable && !piUpdate.canUpdate && (
+                      <p>
+                        Pi Desktop cannot update this copy of Pi. Update it the same way you
+                        installed it.
+                      </p>
+                    )}
+                    {piUpdate?.newerUnsupported && (
+                      <p>
+                        Pi {piUpdate.newerUnsupported} is out, but it needs a newer Pi Desktop. This
+                        one works with Pi {piUpdate.supportedSeries}.x.
+                      </p>
+                    )}
+                    {piCheckError && (
+                      <p data-error="true">Could not check for Pi updates. {piCheckError}</p>
+                    )}
+                  </div>
+                  <div className="package-row-actions">
+                    {piTarget && (
+                      <Button
+                        size="sm"
+                        variant="primary"
+                        disabled={working || piChecking}
+                        onClick={() => void run({ kind: "update_pi", source: piTarget })}
+                      >
+                        Update Pi to {piTarget}
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={working || piChecking}
+                      onClick={() => void checkPiUpdate()}
+                    >
+                      {piChecking ? (
+                        <LoaderCircle className="spin" size={13} aria-hidden="true" />
+                      ) : (
+                        <RefreshCw size={13} aria-hidden="true" />
+                      )}
+                      {piChecking ? "Checking" : piCheckError ? "Try again" : "Check for updates"}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={working}
+                      onClick={() => void run({ kind: "refresh_models" })}
+                    >
+                      Refresh model catalogs
+                    </Button>
+                  </div>
+                </div>
+              </section>
               {loading && packages.length === 0 ? (
                 <div className="package-empty">
                   <LoaderCircle className="spin" size={16} /> Reading installed Pi packages

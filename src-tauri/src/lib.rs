@@ -2,13 +2,13 @@
 
 mod account_commands;
 mod accounts;
+mod artifacts;
 mod attachments;
 mod browser;
-mod artifacts;
 mod catalog;
+mod changes;
 mod chat_export;
 mod chat_marks;
-mod changes;
 mod commands;
 mod config;
 mod connectors;
@@ -21,13 +21,14 @@ mod file_mentions;
 mod manager;
 mod models;
 mod packages;
+mod pi_login;
 mod project_context;
 mod projection;
 mod providers;
+mod pty;
 #[cfg(feature = "desktop")]
 mod qol_commands;
 mod session_search;
-mod pty;
 mod sessions;
 mod terminal;
 mod windows_job;
@@ -125,9 +126,9 @@ pub fn run() {
             commands::get_settings,
             commands::update_settings,
             commands::dismiss_notification,
-            commands::open_pi_login,
             commands::list_pi_packages,
             commands::browse_pi_package_catalog,
+            commands::check_pi_update,
             commands::run_pi_package_operation,
             commands::cancel_pi_package_operation,
             commands::reload_pi_resources,
@@ -139,6 +140,8 @@ pub fn run() {
             account_commands::set_account_key,
             account_commands::set_default_account,
             account_commands::start_account_login,
+            account_commands::answer_account_login,
+            account_commands::cancel_account_login,
             account_commands::set_project_account,
             qol_commands::fork_session,
             qol_commands::rename_session_at,

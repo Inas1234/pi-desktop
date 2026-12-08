@@ -7,6 +7,7 @@
 use std::time::Duration;
 
 use reqwest::{Client, Url, header};
+use semver::Version;
 use serde_json::Value;
 
 use crate::{
@@ -21,6 +22,17 @@ const MAX_CATALOG_BYTES: usize = 2 * 1024 * 1024;
 const MAX_CATALOG_PAGE: usize = 1_000;
 const MAX_QUERY_BYTES: usize = 200;
 const PACKAGE_TYPES: [&str; 4] = ["extension", "skill", "theme", "prompt"];
+/// Pi's abbreviated npm metadata (about 110 KB): dist-tags and the version list.
+const PI_PACKUMENT_URL: &str = "https://registry.npmjs.org/@earendil-works%2fpi-coding-agent";
+const MAX_PACKUMENT_BYTES: usize = 1024 * 1024;
+
+/// Pi CLI releases published on npm.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct PiReleases {
+    /// npm's `latest` tag.
+    pub latest: Option<Version>,
+    pub versions: Vec<Version>,
+}
 
 pub struct PackageCatalog {
     client: Option<Client>,
@@ -112,6 +124,76 @@ impl PackageCatalog {
         })?;
         parse_search_page(&json, query.page)
     }
+}
+
+impl PackageCatalog {
+    /// Reads Pi's published versions from npm. Runs only when the user checks for updates.
+    pub async fn pi_releases(&self) -> AppResult<PiReleases> {
+        let client = self.client.as_ref().ok_or_else(|| {
+            AppError::Message("The update check HTTP client could not be initialized".into())
+        })?;
+        let unreachable = |error: reqwest::Error| {
+            let detail = if error.is_timeout() {
+                "the request timed out"
+            } else if error.is_connect() {
+                "check the network connection"
+            } else {
+                "try again later"
+            };
+            AppError::Message(format!("Could not check npm for Pi updates; {detail}."))
+        };
+        let mut response = client
+            .get(PI_PACKUMENT_URL)
+            .header(header::ACCEPT, "application/vnd.npm.install-v1+json")
+            .timeout(Duration::from_secs(20))
+            .send()
+            .await
+            .map_err(unreachable)?;
+        if !response.status().is_success() {
+            return Err(AppError::Message(format!(
+                "The npm registry returned HTTP {} for Pi's releases. Try again later.",
+                response.status().as_u16()
+            )));
+        }
+        let too_large =
+            || AppError::Message("Pi's release list exceeded the 1 MiB safety limit".into());
+        if response
+            .content_length()
+            .is_some_and(|length| length > u64::try_from(MAX_PACKUMENT_BYTES).unwrap_or(u64::MAX))
+        {
+            return Err(too_large());
+        }
+        let mut body = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(unreachable)? {
+            if body.len().saturating_add(chunk.len()) > MAX_PACKUMENT_BYTES {
+                return Err(too_large());
+            }
+            body.extend_from_slice(&chunk);
+        }
+        parse_pi_releases(&body)
+    }
+}
+
+/// Parses npm package metadata, skipping versions that are not valid semver.
+pub fn parse_pi_releases(body: &[u8]) -> AppResult<PiReleases> {
+    let value = serde_json::from_slice::<Value>(body)
+        .map_err(|_| AppError::Message("npm returned unreadable release data for Pi".into()))?;
+    let latest = value
+        .pointer("/dist-tags/latest")
+        .and_then(Value::as_str)
+        .and_then(|version| Version::parse(version).ok());
+    let mut versions = value
+        .get("versions")
+        .and_then(Value::as_object)
+        .map(|versions| {
+            versions
+                .keys()
+                .filter_map(|version| Version::parse(version).ok())
+                .collect::<Vec<_>>()
+        })
+        .unwrap_or_default();
+    versions.sort();
+    Ok(PiReleases { latest, versions })
 }
 
 struct ValidatedQuery {
@@ -355,7 +437,31 @@ fn compatibility_error() -> AppError {
 mod tests {
     use super::*;
 
-    fn query(name: Option<&str>, package_type: Option<&str>, page: Option<usize>) -> PackageCatalogQuery {
+    #[test]
+    fn parses_pi_releases_and_skips_invalid_versions() {
+        let body = br#"{"dist-tags":{"latest":"1.8.0"},"versions":{"0.80.10":{},"0.80.9":{},"nope":{},"1.8.0":{}}}"#;
+        let releases = parse_pi_releases(body).expect("parses");
+        assert_eq!(releases.latest, Some(Version::new(1, 8, 0)));
+        assert_eq!(
+            releases.versions,
+            vec![
+                Version::new(0, 80, 9),
+                Version::new(0, 80, 10),
+                Version::new(1, 8, 0)
+            ]
+        );
+        assert!(parse_pi_releases(b"<html>").is_err());
+        assert_eq!(
+            parse_pi_releases(b"{}").expect("empty"),
+            PiReleases::default()
+        );
+    }
+
+    fn query(
+        name: Option<&str>,
+        package_type: Option<&str>,
+        page: Option<usize>,
+    ) -> PackageCatalogQuery {
         PackageCatalogQuery {
             name: name.map(str::to_owned),
             package_type: package_type.map(str::to_owned),
@@ -405,7 +511,10 @@ mod tests {
         assert_eq!(first.downloads, 1234);
         assert_eq!(first.published, "2026-12-07");
         assert_eq!(first.types, ["extension", "skill"]);
-        assert_eq!(first.repository_url.as_deref(), Some("https://github.com/alice/agents"));
+        assert_eq!(
+            first.repository_url.as_deref(),
+            Some("https://github.com/alice/agents")
+        );
         assert_eq!(first.npm_url, "https://www.npmjs.com/package/@scope/agents");
         assert_eq!(first.detail_url, "https://pi.dev/packages/@scope/agents");
         let second = &page.items[1];
@@ -432,8 +541,9 @@ mod tests {
 
     #[test]
     fn builds_keyword_search_parameters() {
-        let validated = ValidatedQuery::try_from(query(Some(" subagent "), Some("extension"), Some(3)))
-            .expect("valid query");
+        let validated =
+            ValidatedQuery::try_from(query(Some(" subagent "), Some("extension"), Some(3)))
+                .expect("valid query");
         assert_eq!(
             validated.search_text(),
             "keywords:pi-package keywords:extension subagent"

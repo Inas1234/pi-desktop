@@ -2835,6 +2835,36 @@ textarea {
   color: var(--warning);
   font-size: 7px;
 }
+/* Installed view: where the Pi CLI itself stands. Sentences wrap here, unlike package rows. */
+.package-pi {
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.package-pi-status {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 260px;
+  gap: 3px;
+}
+.package-pi-status strong {
+  font-size: 9px;
+  font-weight: 550;
+  line-height: 1.5;
+}
+.package-pi-status p {
+  max-width: 68ch;
+  margin: 0;
+  color: var(--muted);
+  font-size: 8px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.package-pi-status p[data-error="true"] {
+  color: var(--error);
+}
+.package-pi .package-row-actions {
+  flex-wrap: wrap;
+}
 .package-restricted,
 .package-empty-inline {
   margin: 0;
@@ -3647,6 +3677,177 @@ textarea {
   display: flex;
   gap: 4px;
 }
+/* Sign-in running in the background. Quiet and neutral: it is progress, not a warning.
+   The device code is the one large thing in the panel. */
+.account-login {
+  display: grid;
+  gap: 8px;
+  margin: 0 9px 8px 42px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 8px 8px 8px 10px;
+  background: var(--subtle);
+  animation: reveal-down var(--motion-base) var(--motion-ease);
+}
+.account-login:focus-visible {
+  outline-offset: -1px;
+}
+.account-login p {
+  margin: 0;
+}
+.account-login-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.account-login-head button {
+  margin: -3px -3px -3px 0;
+}
+.account-login-status {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: flex-start;
+  gap: 6px;
+  color: var(--fg);
+  font-size: 9px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.account-login-status > svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--account-dim);
+}
+.account-login-note,
+.account-login-prompt > label,
+.account-login-prompt > p {
+  max-width: 68ch;
+  color: var(--account-dim);
+  font-size: 9px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.account-login-note > span {
+  display: block;
+  margin-top: 2px;
+}
+.account-login-link {
+  border-radius: 2px;
+  color: var(--fg);
+  text-decoration: underline;
+  text-decoration-color: var(--ring);
+  text-underline-offset: 2px;
+  transition: text-decoration-color var(--motion-instant) var(--motion-ease);
+}
+.account-login-link:hover {
+  text-decoration-color: var(--fg);
+}
+.account-login-link:active {
+  color: var(--account-dim);
+}
+.account-login-status .account-login-link {
+  margin-left: 8px;
+}
+.account-login-device {
+  display: grid;
+  gap: 4px;
+}
+.account-login-code {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+}
+.account-login-code code {
+  min-width: 0;
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: 0.08em;
+  overflow-wrap: anywhere;
+  user-select: all;
+}
+.account-login-prompt {
+  display: grid;
+  gap: 4px;
+  border-top: 1px solid var(--border);
+  padding-top: 8px;
+}
+.account-login-prompt > label,
+.account-login-prompt > p {
+  color: var(--fg);
+}
+.account-login-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.account-login-answer .field-input {
+  min-width: 0;
+  height: 28px;
+  flex: 1 1 180px;
+  font-size: 10px;
+}
+.account-login-options,
+.account-provider-choice {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.account-login-options {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+}
+.account-login-options button {
+  display: grid;
+  gap: 2px;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 6px 8px;
+  color: var(--fg);
+  background: var(--surface);
+  text-align: left;
+  transition:
+    background-color var(--motion-instant) var(--motion-ease),
+    border-color var(--motion-instant) var(--motion-ease);
+}
+.account-login-options button:hover {
+  background: var(--hover);
+}
+.account-login-options button:active {
+  background: var(--border);
+}
+.account-login-options button:focus-visible {
+  border-color: var(--ring);
+  outline-offset: -1px;
+}
+.account-login-options strong {
+  font-size: 9px;
+  font-weight: 530;
+}
+.account-login-options small {
+  color: var(--account-dim);
+  font-size: 8px;
+  line-height: 1.5;
+}
+.account-provider-choice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin: 0 9px 8px 42px;
+  animation: reveal-down var(--motion-base) var(--motion-ease);
+}
+.account-provider-choice > span {
+  margin-right: 4px;
+  color: var(--account-dim);
+  font-size: 9px;
+}
 /* 32px + the ghost button's 10px inset lines the action labels up with the name. */
 .account-actions {
   display: flex;
@@ -3730,7 +3931,9 @@ textarea {
 
 @media (max-width: 520px) {
   .account-attention,
-  .account-inline-editor {
+  .account-inline-editor,
+  .account-login,
+  .account-provider-choice {
     margin-left: 9px;
   }
   .account-actions {
