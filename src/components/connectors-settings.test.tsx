@@ -96,7 +96,7 @@ describe("ConnectorsSettings", () => {
     const user = userEvent.setup();
     render(<ConnectorsSettings />);
     const row = await screen.findByRole("button", { name: /^files/ });
-    expect(row).toHaveTextContent("1 tools");
+    expect(row).toHaveTextContent("1 tool");
     expect(row).toHaveTextContent("npx -y @modelcontextprotocol/server-filesystem .");
     await user.click(row);
     expect(screen.getByText("mcp__files__read_file")).toBeInTheDocument();

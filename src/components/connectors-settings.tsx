@@ -1,10 +1,8 @@
 import {
-  ChevronDown,
   ChevronRight,
   ClipboardPaste,
   LoaderCircle,
   Pencil,
-  Plug,
   Plus,
   RefreshCw,
   Trash2,
@@ -54,16 +52,20 @@ function runtimeView(
   return server ? { kind: "server", server } : { kind: "pending" };
 }
 
+function toolCount(count: number) {
+  return `${count} ${count === 1 ? "tool" : "tools"}`;
+}
+
 function stateLabel(record: ConnectorRecord, view: RuntimeView) {
   if (!record.enabled) return { label: "Off", tone: "muted" };
   if (view.kind === "stopped") return { label: "Pi not running", tone: "muted" };
   if (view.kind === "pending") return { label: "Reload to apply", tone: "warning" };
   switch (view.server.state) {
     case "connected":
-      return { label: `${view.server.toolCount} tools`, tone: "success" };
+      return { label: toolCount(view.server.toolCount), tone: "success" };
     case "registered":
       return {
-        label: view.server.toolCount ? `${view.server.toolCount} tools` : "Managed by Pi",
+        label: view.server.toolCount ? toolCount(view.server.toolCount) : "Managed by Pi",
         tone: "success",
       };
     case "connecting":
@@ -151,15 +153,21 @@ export function ConnectorsSettings() {
             title="Reload settled Pi processes"
             onClick={() => void run(() => desktop.reloadConnectors())}
           >
-            <RefreshCw size={13} /> Reload
+            {working ? (
+              <LoaderCircle className="spin" size={13} aria-hidden="true" />
+            ) : (
+              <RefreshCw size={13} aria-hidden="true" />
+            )}{" "}
+            Reload
           </Button>
           <Button
             size="sm"
             variant="ghost"
             disabled={working || draft !== null}
+            aria-expanded={importText !== null}
             onClick={() => setImportText(importText === null ? "" : null)}
           >
-            <ClipboardPaste size={13} /> Paste JSON
+            <ClipboardPaste size={13} aria-hidden="true" /> Paste JSON
           </Button>
           <Button
             size="sm"
@@ -169,10 +177,13 @@ export function ConnectorsSettings() {
               setDraft(emptyDraft());
             }}
           >
-            <Plus size={13} /> Add server
+            <Plus size={13} aria-hidden="true" /> Add server
           </Button>
         </div>
       </div>
+      <span className="sr-only" role="status">
+        {working ? "Applying connector changes…" : ""}
+      </span>
 
       {error && (
         <p className="connector-message" data-tone="error" role="alert">
@@ -188,19 +199,21 @@ export function ConnectorsSettings() {
 
       {importText !== null && (
         <div className="connector-editor">
-          <label className="connector-field">
-            <span>mcpServers JSON from Claude Desktop, Cursor, Claude Code, or VS Code</span>
-            <textarea
-              className="connector-textarea"
-              rows={7}
-              spellCheck={false}
-              value={importText}
-              placeholder={
-                '{\n  "mcpServers": {\n    "filesystem": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."] }\n  }\n}'
-              }
-              onChange={(event) => setImportText(event.target.value)}
-            />
-          </label>
+          <div className="connector-group">
+            <label className="connector-field">
+              <span>mcpServers JSON from Claude Desktop, Cursor, Claude Code, or VS Code</span>
+              <textarea
+                className="connector-textarea"
+                rows={7}
+                spellCheck={false}
+                value={importText}
+                placeholder={
+                  '{\n  "mcpServers": {\n    "filesystem": { "command": "npx", "args": ["-y", "@modelcontextprotocol/server-filesystem", "."] }\n  }\n}'
+                }
+                onChange={(event) => setImportText(event.target.value)}
+              />
+            </label>
+          </div>
           <div className="connector-editor-actions">
             <Button size="sm" variant="ghost" onClick={() => setImportText(null)}>
               Cancel
@@ -237,6 +250,7 @@ export function ConnectorsSettings() {
         />
       )}
 
+      {!loaded && <p className="connector-empty">Loading connectors…</p>}
       {loaded && connectors.length === 0 && !draft && importText === null && (
         <p className="connector-empty">
           No connectors yet. Add an MCP server, or paste an existing mcpServers configuration.
@@ -251,7 +265,7 @@ export function ConnectorsSettings() {
             const open = expanded === record.id;
             const server = view.kind === "server" ? view.server : null;
             return (
-              <div className="provider-row" key={record.id}>
+              <div className="provider-row" key={record.id} data-enabled={record.enabled}>
                 <div className="connector-row">
                   <button
                     type="button"
@@ -259,11 +273,8 @@ export function ConnectorsSettings() {
                     aria-expanded={open}
                     onClick={() => setExpanded(open ? null : record.id)}
                   >
-                    {open ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                    <span className="provider-icon">
-                      <Plug size={13} />
-                    </span>
-                    <span>
+                    <ChevronRight className="connector-chevron" size={12} aria-hidden="true" />
+                    <span className="connector-identity">
                       <strong>{record.name}</strong>
                       <small>{connectorSummary(record)}</small>
                     </span>
@@ -293,11 +304,12 @@ export function ConnectorsSettings() {
                       setDraft(draftFromRecord(record));
                     }}
                   >
-                    <Pencil size={13} />
+                    <Pencil size={13} aria-hidden="true" />
                   </Button>
                   <Button
                     size="icon"
                     variant="ghost"
+                    className="connector-remove"
                     aria-label={`Remove ${record.name}`}
                     disabled={working}
                     onClick={() => {
@@ -306,7 +318,7 @@ export function ConnectorsSettings() {
                       }
                     }}
                   >
-                    <Trash2 size={13} />
+                    <Trash2 size={13} aria-hidden="true" />
                   </Button>
                 </div>
                 {open && (
@@ -317,7 +329,9 @@ export function ConnectorsSettings() {
                         {server.tools.map((tool) => (
                           <li key={tool.name}>
                             <code>{tool.name}</code>
-                            {tool.description && <span>{tool.description}</span>}
+                            {tool.description && (
+                              <span title={tool.description}>{tool.description}</span>
+                            )}
                           </li>
                         ))}
                       </ul>
@@ -338,11 +352,6 @@ export function ConnectorsSettings() {
             );
           })}
         </div>
-      )}
-      {working && (
-        <p className="connector-message">
-          <LoaderCircle className="spin" size={12} /> Applying connector changes…
-        </p>
       )}
     </section>
   );
@@ -380,7 +389,10 @@ function ConnectorEditor({
         if (ready && !working) onSave();
       }}
     >
-      <div className="connector-grid">
+      <h4 className="connector-editor-title">
+        {draft.id ? `Edit ${draft.name}` : "Add MCP server"}
+      </h4>
+      <div className="connector-group connector-grid">
         <label className="connector-field">
           <span>Name</span>
           <input
@@ -393,13 +405,15 @@ function ConnectorEditor({
           />
         </label>
         <div className="connector-field">
-          <span>Transport</span>
-          <div className="theme-segment">
+          <span id="connector-transport-label">Transport</span>
+          {/* biome-ignore lint/a11y/useSemanticElements: a fieldset would restyle the shared segment */}
+          <div className="theme-segment" role="group" aria-labelledby="connector-transport-label">
             {(["stdio", "http"] as const).map((transport) => (
               <button
                 type="button"
                 key={transport}
                 data-active={draft.transport === transport}
+                aria-pressed={draft.transport === transport}
                 onClick={() =>
                   update({
                     transport,
@@ -415,7 +429,7 @@ function ConnectorEditor({
       </div>
 
       {stdio ? (
-        <>
+        <div className="connector-group">
           <label className="connector-field">
             <span>Command</span>
             <input
@@ -448,22 +462,24 @@ function ConnectorEditor({
               onChange={(event) => update({ cwd: event.target.value })}
             />
           </label>
-        </>
+        </div>
       ) : (
-        <label className="connector-field">
-          <span>Streamable HTTP URL</span>
-          <input
-            className="field-input"
-            value={draft.url}
-            placeholder="https://example.com/mcp"
-            autoComplete="off"
-            spellCheck={false}
-            onChange={(event) => update({ url: event.target.value })}
-          />
-        </label>
+        <div className="connector-group">
+          <label className="connector-field">
+            <span>Streamable HTTP URL</span>
+            <input
+              className="field-input"
+              value={draft.url}
+              placeholder="https://example.com/mcp"
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => update({ url: event.target.value })}
+            />
+          </label>
+        </div>
       )}
 
-      <div className="connector-field">
+      <div className="connector-group connector-field">
         <span>{stdio ? "Environment variables" : "Headers"} (stored in Credential Manager)</span>
         {draft.secrets.map((secret, index) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: rows are edited in place by position
@@ -495,7 +511,7 @@ function ConnectorEditor({
                 update({ secrets: draft.secrets.filter((_, current) => current !== index) })
               }
             >
-              <X size={13} />
+              <X size={13} aria-hidden="true" />
             </Button>
           </div>
         ))}
@@ -507,50 +523,52 @@ function ConnectorEditor({
             update({ secrets: [...draft.secrets, { key: "", value: "", stored: false }] })
           }
         >
-          <Plus size={12} /> Add {stdio ? "variable" : "header"}
+          <Plus size={12} aria-hidden="true" /> Add {stdio ? "variable" : "header"}
         </Button>
       </div>
 
-      <div className="connector-grid">
+      <div className="connector-group">
+        <div className="connector-grid" data-layout="options">
+          <label className="connector-field">
+            <span>Timeout (seconds)</span>
+            <input
+              className="field-input"
+              inputMode="numeric"
+              value={draft.timeoutSeconds}
+              placeholder="60"
+              onChange={(event) =>
+                update({ timeoutSeconds: event.target.value.replace(/[^0-9]/g, "").slice(0, 4) })
+              }
+            />
+          </label>
+          <label className="connector-field">
+            <span>Tool exposure (Pi 0.99+)</span>
+            <select
+              className="field-input"
+              value={draft.exposure ?? ""}
+              onChange={(event) =>
+                update({ exposure: (event.target.value || null) as ConnectorExposure | null })
+              }
+            >
+              {EXPOSURES.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <label className="connector-field">
-          <span>Timeout (seconds)</span>
+          <span>Description (optional)</span>
           <input
             className="field-input"
-            inputMode="numeric"
-            value={draft.timeoutSeconds}
-            placeholder="60"
-            onChange={(event) =>
-              update({ timeoutSeconds: event.target.value.replace(/[^0-9]/g, "").slice(0, 4) })
-            }
+            value={draft.description}
+            maxLength={500}
+            placeholder="What this server offers, in a sentence"
+            onChange={(event) => update({ description: event.target.value })}
           />
         </label>
-        <label className="connector-field">
-          <span>Tool exposure (Pi 0.99+)</span>
-          <select
-            className="field-input"
-            value={draft.exposure ?? ""}
-            onChange={(event) =>
-              update({ exposure: (event.target.value || null) as ConnectorExposure | null })
-            }
-          >
-            {EXPOSURES.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        </label>
       </div>
-      <label className="connector-field">
-        <span>Description (optional)</span>
-        <input
-          className="field-input"
-          value={draft.description}
-          maxLength={500}
-          placeholder="What this server offers, in a sentence"
-          onChange={(event) => update({ description: event.target.value })}
-        />
-      </label>
 
       <div className="connector-editor-actions">
         <Button size="sm" variant="ghost" onClick={onCancel}>
