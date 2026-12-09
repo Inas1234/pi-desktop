@@ -513,7 +513,10 @@ fn encode_project_path(path: &Path) -> String {
     format!("--{encoded}--")
 }
 
-pub(crate) fn read_summary(path: &Path, active_session: Option<&Path>) -> AppResult<SessionSummary> {
+pub(crate) fn read_summary(
+    path: &Path,
+    active_session: Option<&Path>,
+) -> AppResult<SessionSummary> {
     let file = File::open(path)?;
     let metadata = file.metadata()?;
     let mut reader = BufReader::new(file);
@@ -790,8 +793,7 @@ mod tests {
         assert_eq!(page.messages.len(), 2);
         assert_eq!(page.messages[1]["id"], "b");
         let raw = std::fs::read_to_string(file.path()).unwrap();
-        let last: serde_json::Value =
-            serde_json::from_str(raw.lines().last().unwrap()).unwrap();
+        let last: serde_json::Value = serde_json::from_str(raw.lines().last().unwrap()).unwrap();
         assert_eq!(last["parentId"], "b");
         assert_eq!(last["type"], "session_info");
     }

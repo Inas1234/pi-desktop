@@ -35,7 +35,9 @@ pub fn image_extension(bytes: &[u8]) -> Option<&'static str> {
 
 pub fn store_pasted_image(directory: &Path, bytes: &[u8]) -> AppResult<PathBuf> {
     if bytes.len() > MAX_PASTED_IMAGE_BYTES {
-        return Err(AppError::Message("Pasted images are limited to 20 MB".into()));
+        return Err(AppError::Message(
+            "Pasted images are limited to 20 MB".into(),
+        ));
     }
     let extension = image_extension(bytes).ok_or_else(|| {
         AppError::Message("Only PNG, JPEG, GIF, and WebP images can be pasted".into())
@@ -56,11 +58,7 @@ fn prune(directory: &Path, keep: usize) {
     };
     let mut files = items
         .flatten()
-        .filter(|item| {
-            item.file_name()
-                .to_string_lossy()
-                .starts_with("pasted-")
-        })
+        .filter(|item| item.file_name().to_string_lossy().starts_with("pasted-"))
         .map(|item| {
             let modified = item
                 .metadata()

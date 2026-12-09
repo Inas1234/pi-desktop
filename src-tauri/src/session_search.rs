@@ -321,7 +321,12 @@ mod tests {
             created_at: String::new(),
             last_opened_at: String::new(),
         };
-        assert!(search_sessions(&project, "   ", 0, 10).unwrap().hits.is_empty());
+        assert!(
+            search_sessions(&project, "   ", 0, 10)
+                .unwrap()
+                .hits
+                .is_empty()
+        );
         assert!(search_sessions(&project, &"x".repeat(201), 0, 10).is_err());
     }
 }

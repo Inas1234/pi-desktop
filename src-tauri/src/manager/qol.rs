@@ -193,15 +193,20 @@ impl ProjectManager {
             return Err(AppError::Message("Enter a name for the chat".into()));
         }
         if name.chars().count() > MAX_SESSION_NAME_CHARS {
-            return Err(AppError::Message("Chat names are limited to 200 characters".into()));
+            return Err(AppError::Message(
+                "Chat names are limited to 200 characters".into(),
+            ));
         }
         let project = self
             .config
             .project(project_id)
             .ok_or(AppError::ProjectNotFound)?;
         let path = sessions::ensure_session_owned(&project, session_path)?;
-        let matches_path =
-            |runtime: &Arc<ProjectRuntime>| runtime.session_path().is_some_and(|current| same_session_path(&current, &path));
+        let matches_path = |runtime: &Arc<ProjectRuntime>| {
+            runtime
+                .session_path()
+                .is_some_and(|current| same_session_path(&current, &path))
+        };
 
         let active = self.runtimes.read().await.get(project_id).cloned();
         if let Some(runtime) = active.filter(matches_path) {
@@ -215,7 +220,12 @@ impl ProjectManager {
             .read()
             .await
             .get(project_id)
-            .and_then(|runtimes| runtimes.values().find(|runtime| matches_path(runtime)).cloned());
+            .and_then(|runtimes| {
+                runtimes
+                    .values()
+                    .find(|runtime| matches_path(runtime))
+                    .cloned()
+            });
         if let Some(runtime) = background {
             let mut command = object("set_session_name");
             command.insert("name".into(), Value::String(name));
@@ -264,8 +274,11 @@ mod tests {
             Some("b")
         );
         assert_eq!(
-            resolve_fork_entry(&candidates, &request(Some("stream-1"), Some("repeat"), Some(2)))
-                .as_deref(),
+            resolve_fork_entry(
+                &candidates,
+                &request(Some("stream-1"), Some("repeat"), Some(2))
+            )
+            .as_deref(),
             Some("b")
         );
         assert_eq!(
@@ -299,7 +312,9 @@ mod tests {
             None
         );
         assert_eq!(
-            attention_for(&json!({"type": "extension_ui_request", "method": "confirm", "title": "Allow?"})),
+            attention_for(
+                &json!({"type": "extension_ui_request", "method": "confirm", "title": "Allow?"})
+            ),
             Some((AttentionKind::NeedsInput, Some("Allow?".into())))
         );
         assert_eq!(

@@ -138,7 +138,9 @@ pub fn write(project: &ProjectRecord, requested: &Path, content: &str) -> AppRes
 
 fn write_path(path: &Path, content: &str) -> AppResult<()> {
     if content.len() as u64 > MAX_CONTEXT_FILE_BYTES {
-        return Err(AppError::Message("Context files are limited to 1 MB".into()));
+        return Err(AppError::Message(
+            "Context files are limited to 1 MB".into(),
+        ));
     }
     let parent = path
         .parent()

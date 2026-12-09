@@ -222,7 +222,11 @@ mod tests {
         ];
         let results = rank(&entries, "composer", 10);
         assert_eq!(results[0].path, "src/components/composer.tsx");
-        assert!(results.iter().all(|result| result.path != "src/stores/app-store.ts"));
+        assert!(
+            results
+                .iter()
+                .all(|result| result.path != "src/stores/app-store.ts")
+        );
 
         let results = rank(&entries, "cmpal", 10);
         assert_eq!(results[0].path, "src/components/command-palette.tsx");

@@ -65,8 +65,14 @@ pub fn forget_session(config: &ConfigStore, project_id: &str, session_path: &str
         .chat_marks
         .get(project_id)
         .is_some_and(|marks| {
-            marks.pinned.iter().any(|path| same_mark(path, session_path))
-                || marks.archived.iter().any(|path| same_mark(path, session_path))
+            marks
+                .pinned
+                .iter()
+                .any(|path| same_mark(path, session_path))
+                || marks
+                    .archived
+                    .iter()
+                    .any(|path| same_mark(path, session_path))
         });
     if !has_mark {
         return;
@@ -157,8 +163,14 @@ mod tests {
         assert!(marks.pinned.is_empty());
         assert_eq!(marks.archived, vec!["C:/s/A.jsonl".to_owned()]);
 
-        let marks =
-            set_mark(&store, "project", r"\\?\C:\s\a.jsonl", ChatMark::Archived, false).unwrap();
+        let marks = set_mark(
+            &store,
+            "project",
+            r"\\?\C:\s\a.jsonl",
+            ChatMark::Archived,
+            false,
+        )
+        .unwrap();
         assert_eq!(marks, ChatMarks::default());
         assert!(store.snapshot().chat_marks.is_empty());
     }

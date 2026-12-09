@@ -287,7 +287,10 @@ mod tests {
 
     #[test]
     fn derives_safe_file_names() {
-        assert_eq!(default_file_name("Fix: the <login> bug!"), "fix-the-login-bug.md");
+        assert_eq!(
+            default_file_name("Fix: the <login> bug!"),
+            "fix-the-login-bug.md"
+        );
         assert_eq!(default_file_name("///"), "pi-chat.md");
     }
 }

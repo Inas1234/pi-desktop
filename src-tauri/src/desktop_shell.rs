@@ -89,9 +89,11 @@ fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
             "quick" => toggle_quick_entry(app),
             "new-chat" => {
                 show_main(app);
-                let _ = app.emit_to(MAIN_WINDOW, "desktop-action", DesktopAction {
-                    action: "new-chat",
-                });
+                let _ = app.emit_to(
+                    MAIN_WINDOW,
+                    "desktop-action",
+                    DesktopAction { action: "new-chat" },
+                );
             }
             "quit" => app.exit(0),
             _ => {}
@@ -127,8 +129,7 @@ fn handle_main_window_event<R: Runtime>(
             }
         }
         WindowEvent::Resized(_) if config.settings().minimize_to_tray => {
-            if let Some(window) = window().filter(|window| window.is_minimized().unwrap_or(false))
-            {
+            if let Some(window) = window().filter(|window| window.is_minimized().unwrap_or(false)) {
                 let _ = window.hide();
             }
         }
@@ -196,8 +197,12 @@ pub fn submit_quick_entry<R: Runtime>(
         return Err(AppError::Message("That message is too long".into()));
     }
     show_main(app);
-    app.emit_to(MAIN_WINDOW, "quick-entry", QuickEntryPayload { text, new_chat })
-        .map_err(|error| AppError::Message(format!("Unable to reach the main window: {error}")))?;
+    app.emit_to(
+        MAIN_WINDOW,
+        "quick-entry",
+        QuickEntryPayload { text, new_chat },
+    )
+    .map_err(|error| AppError::Message(format!("Unable to reach the main window: {error}")))?;
     close_quick_entry(app);
     Ok(())
 }
@@ -207,10 +212,9 @@ pub fn validate_shortcut(shortcut: &str) -> AppResult<()> {
     if shortcut.is_empty() {
         return Ok(());
     }
-    shortcut
-        .parse::<Shortcut>()
-        .map(|_| ())
-        .map_err(|error| AppError::Message(format!("“{shortcut}” is not a valid shortcut: {error}")))
+    shortcut.parse::<Shortcut>().map(|_| ()).map_err(|error| {
+        AppError::Message(format!("“{shortcut}” is not a valid shortcut: {error}"))
+    })
 }
 
 pub fn apply_settings<R: Runtime>(app: &AppHandle<R>, settings: &AppSettings) -> AppResult<()> {
@@ -233,9 +237,9 @@ fn register_shortcut<R: Runtime>(app: &AppHandle<R>, shortcut: &str) -> AppResul
     if shortcut.is_empty() {
         return Ok(());
     }
-    let parsed = shortcut
-        .parse::<Shortcut>()
-        .map_err(|error| AppError::Message(format!("“{shortcut}” is not a valid shortcut: {error}")))?;
+    let parsed = shortcut.parse::<Shortcut>().map_err(|error| {
+        AppError::Message(format!("“{shortcut}” is not a valid shortcut: {error}"))
+    })?;
     shortcuts.register(parsed).map_err(|error| {
         AppError::Message(format!(
             "Could not register {shortcut}; another app may be using it ({error})"
