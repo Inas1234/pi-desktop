@@ -23,7 +23,7 @@ use semver::Version;
 use crate::{
     catalog::{PackageCatalog, PiReleases},
     config::ConfigStore,
-    diagnostics::{SUPPORTED_PI_SERIES, command_for, installed_pi, is_compatible_version},
+    diagnostics::{SUPPORTED_PI_VERSIONS, command_for, installed_pi, is_compatible_version},
     error::{AppError, AppResult},
     manager::ProjectManager,
     models::{
@@ -102,7 +102,7 @@ impl PiPackageManager {
             .ok_or_else(|| AppError::Message("Choose a released Pi version".into()))?;
         if !is_compatible_version(&target) {
             return Err(AppError::Message(format!(
-                "Pi {target} is not supported by this Pi Desktop (it drives Pi {SUPPORTED_PI_SERIES}.x)"
+                "Pi {target} is not supported by this Pi Desktop (it drives Pi {SUPPORTED_PI_VERSIONS})"
             )));
         }
         let pi = crate::diagnostics::require_pi(self.config.settings().pi_path)?;
@@ -583,7 +583,7 @@ fn plan_pi_update(
         installed: installed.map(Version::to_string),
         latest: releases.latest.as_ref().map(Version::to_string),
         latest_compatible: latest_compatible.as_ref().map(Version::to_string),
-        supported_series: SUPPORTED_PI_SERIES.into(),
+        supported_series: SUPPORTED_PI_VERSIONS.into(),
         update_available,
         newer_unsupported,
         can_update,
@@ -896,31 +896,132 @@ mod tests {
     }
 
     #[test]
-    fn offers_only_newer_releases_in_the_supported_series() {
+    fn offers_the_newest_supported_release_across_both_pi_lines() {
         let published = releases(
-            "1.8.0",
-            &["0.80.9", "0.80.10", "0.80.11-beta.1", "0.81.0", "1.8.0"],
+            "1.9.0",
+            &[
+                "0.80.9", "0.80.10", "0.80.11-beta.1", "0.81.0", "0.99.2", "1.7.0", "1.8.0",
+                "1.8.1-beta.1", "1.9.0",
+            ],
         );
 
-        let current = plan_pi_update(Some(&Version::new(0, 80, 10)), true, &published);
-        assert!(!current.update_available);
-        assert_eq!(current.latest_compatible.as_deref(), Some("0.80.10"));
-        assert_eq!(current.newer_unsupported.as_deref(), Some("1.8.0"));
-        assert_eq!(current.supported_series, "0.80");
+        // Pi 0.80 is offered the newest validated 1.x release, never 0.81-0.99 or 1.9.
+        let old_line = plan_pi_update(Some(&Version::new(0, 80, 10)), true, &published);
+        assert!(old_line.update_available);
+        assert_eq!(old_line.latest_compatible.as_deref(), Some("1.8.0"));
+        assert_eq!(old_line.newer_unsupported.as_deref(), Some("1.9.0"));
+        assert_eq!(old_line.supported_series, "0.80.x and 1.0–1.8");
 
-        let behind = plan_pi_update(Some(&Version::new(0, 80, 9)), true, &published);
+        let current = plan_pi_update(Some(&Version::new(1, 8, 0)), true, &published);
+        assert!(!current.update_available);
+        assert_eq!(current.newer_unsupported.as_deref(), Some("1.9.0"));
+
+        let behind = plan_pi_update(Some(&Version::new(1, 7, 0)), true, &published);
         assert!(behind.update_available);
 
         let unmanaged = plan_pi_update(Some(&Version::new(0, 80, 9)), false, &published);
         assert!(!unmanaged.update_available);
         assert!(!unmanaged.can_update);
 
-        let supported_latest = plan_pi_update(
-            Some(&Version::new(0, 80, 9)),
+        // Today's npm: 1.8.0 is the latest release and is supported, so nothing is "unsupported".
+        let today = plan_pi_update(
+            Some(&Version::new(0, 80, 10)),
             true,
-            &releases("0.80.10", &["0.80.9", "0.80.10"]),
+            &releases("1.8.0", &["0.80.10", "0.87.1", "1.8.0"]),
         );
-        assert_eq!(supported_latest.newer_unsupported, None);
+        assert!(today.update_available);
+        assert_eq!(today.latest_compatible.as_deref(), Some("1.8.0"));
+        assert_eq!(today.newer_unsupported, None);
+    }
+
+    /// Pi 1.5+ config modules also export the user's configured self-update command and the install
+    /// method. The helper must prefer the configured command, exactly like `pi update`.
+    #[test]
+    fn update_helper_uses_pi_1x_configured_self_update_command() {
+        let Ok(node) = which::which("node") else {
+            return;
+        };
+        let root = tempfile::tempdir().expect("temp dir");
+        let pi_root = root.path().join("pi");
+        std::fs::create_dir_all(pi_root.join("dist/utils")).expect("dist");
+        let record = root.path().join("installed.txt");
+        let settings = root.path().join("settings.json");
+        std::fs::write(
+            &settings,
+            serde_json::json!({
+                "selfUpdateCommand": [
+                    node.to_string_lossy(),
+                    "-e",
+                    "require('fs').writeFileSync(process.argv[1], process.argv[2])",
+                    record.to_string_lossy(),
+                    "{installSpec}",
+                ]
+            })
+            .to_string(),
+        )
+        .expect("settings");
+        std::fs::write(
+            pi_root.join("dist/config.js"),
+            format!(
+                r#"
+                export const PACKAGE_NAME = "@earendil-works/pi-coding-agent";
+                export function getSettingsPath() {{ return {settings:?}; }}
+                export function detectInstallMethod() {{ return "bun"; }}
+                export function getSelfUpdateCommand() {{ throw new Error("detection must not run"); }}
+                export function getConfiguredSelfUpdateArgv(setting) {{ return setting?.length ? setting : undefined; }}
+                export function makeConfiguredSelfUpdateCommand(argv, release) {{
+                  const spec = `${{release.packageName}}@${{release.version}}`;
+                  const [command, ...args] = argv.map((arg) => arg.replace("{{installSpec}}", spec));
+                  return {{ command, args, display: argv.join(" ") }};
+                }}
+                "#
+            ),
+        )
+        .expect("config");
+        std::fs::write(
+            pi_root.join("dist/utils/child-process.js"),
+            r#"import { spawn } from "node:child_process"; export const spawnProcess = spawn;"#,
+        )
+        .expect("child process");
+        let helper = crate::pi_login::install_helper_file(
+            root.path(),
+            super::UPDATE_HELPER_FILE,
+            super::UPDATE_HELPER_SOURCE,
+        )
+        .expect("helper");
+
+        let output = std::process::Command::new(&node)
+            .arg(&helper)
+            .arg(&pi_root)
+            .arg("1.8.0")
+            .env_remove("PI_SELF_UPDATE_COMMAND")
+            .output()
+            .expect("runs");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        assert_eq!(
+            std::fs::read_to_string(&record).expect("recorded"),
+            "@earendil-works/pi-coding-agent@1.8.0"
+        );
+
+        // Without a configured command, a Windows bun install is refused the way `pi update` does.
+        std::fs::write(&settings, "{}").expect("settings");
+        let refused = std::process::Command::new(&node)
+            .arg(&helper)
+            .arg(&pi_root)
+            .arg("1.8.0")
+            .env_remove("PI_SELF_UPDATE_COMMAND")
+            .output()
+            .expect("runs");
+        if cfg!(windows) {
+            assert_eq!(refused.status.code(), Some(2));
+            assert!(String::from_utf8_lossy(&refused.stderr).contains("only for npm and pnpm"));
+        } else {
+            assert_eq!(refused.status.code(), Some(1));
+        }
     }
 
     #[cfg(windows)]

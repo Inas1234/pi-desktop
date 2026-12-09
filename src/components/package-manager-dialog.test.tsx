@@ -103,12 +103,12 @@ const catalog = {
 };
 
 const upToDate: PiUpdateReport = {
-  installed: "0.80.10",
-  latest: "1.8.0",
-  latestCompatible: "0.80.10",
-  supportedSeries: "0.80",
+  installed: "1.8.0",
+  latest: "1.9.0",
+  latestCompatible: "1.8.0",
+  supportedSeries: "0.80.x and 1.0–1.8",
   updateAvailable: false,
-  newerUnsupported: "1.8.0",
+  newerUnsupported: "1.9.0",
   canUpdate: true,
 };
 
@@ -253,9 +253,13 @@ describe("PackageManagerDialog", () => {
 
     await user.click(screen.getByRole("tab", { name: /installed/i }));
 
-    expect(await screen.findByText("Pi 0.80.10 is up to date for this Pi Desktop.")).toBeVisible();
-    expect(screen.getByText(/Pi 1\.8\.0 is out, but it needs a newer Pi Desktop/)).toBeVisible();
-    expect(screen.getByText("0.80.10 installed")).toBeVisible();
+    expect(await screen.findByText("Pi 1.8.0 is up to date for this Pi Desktop.")).toBeVisible();
+    expect(
+      screen.getByText(
+        /Pi 1\.9\.0 is out, but it needs a newer Pi Desktop\. This one works with Pi 0\.80\.x and 1\.0–1\.8\./,
+      ),
+    ).toBeVisible();
+    expect(screen.getByText("1.8.0 installed")).toBeVisible();
     expect(screen.queryByRole("button", { name: /update pi to/i })).not.toBeInTheDocument();
     expect(mocks.check).toHaveBeenCalledTimes(1);
 
@@ -275,13 +279,13 @@ describe("PackageManagerDialog", () => {
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByText("Pi 0.80.10 is up to date for this Pi Desktop.")).toBeVisible();
+    expect(await screen.findByText("Pi 1.8.0 is up to date for this Pi Desktop.")).toBeVisible();
   });
 
   it("updates Pi to the compatible version, then refreshes the environment and re-checks", async () => {
     mocks.check.mockResolvedValueOnce({
       ...upToDate,
-      installed: "0.80.9",
+      installed: "1.7.0",
       updateAvailable: true,
     });
     const refreshEnvironment = vi
@@ -292,16 +296,17 @@ describe("PackageManagerDialog", () => {
     await screen.findByText("pi-subagents");
     await user.click(screen.getByRole("tab", { name: /installed/i }));
 
-    await user.click(await screen.findByRole("button", { name: "Update Pi to 0.80.10" }));
+    await user.click(await screen.findByRole("button", { name: "Update Pi to 1.8.0" }));
 
     expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/chats pause .* then restart/i));
     expect(confirm).not.toHaveBeenCalledWith(expect.stringMatching(/arbitrary code/i));
     expect(mocks.run).toHaveBeenCalledWith(
       "project",
-      { kind: "update_pi", source: "0.80.10" },
+      { kind: "update_pi", source: "1.8.0" },
       expect.any(Function),
     );
-    expect(await screen.findByText("Pi updated to 0.80.10.")).toBeVisible();
+    expect(screen.queryByText(/new major Pi release/)).not.toBeInTheDocument();
+    expect(await screen.findByText("Pi updated to 1.8.0.")).toBeVisible();
     await waitFor(() => expect(refreshEnvironment).toHaveBeenCalled());
     await waitFor(() => expect(mocks.check).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole("button", { name: /update pi to/i })).not.toBeInTheDocument();
@@ -311,7 +316,7 @@ describe("PackageManagerDialog", () => {
   it("explains that Pi must be updated the way it was installed when it cannot update it", async () => {
     mocks.check.mockResolvedValueOnce({
       ...upToDate,
-      installed: "0.80.9",
+      installed: "1.7.0",
       updateAvailable: true,
       canUpdate: false,
     });
@@ -320,9 +325,27 @@ describe("PackageManagerDialog", () => {
     await screen.findByText("pi-subagents");
     await user.click(screen.getByRole("tab", { name: /installed/i }));
 
-    expect(await screen.findByText("Pi 0.80.10 is available.")).toBeVisible();
+    expect(await screen.findByText("Pi 1.8.0 is available.")).toBeVisible();
     expect(screen.getByText(/Update it the same way you installed it/)).toBeVisible();
     expect(screen.queryByRole("button", { name: /update pi to/i })).not.toBeInTheDocument();
+  });
+
+  it("offers the newest supported Pi 1.x to a Pi 0.80 install and flags the major update", async () => {
+    mocks.check.mockResolvedValueOnce({
+      ...upToDate,
+      installed: "0.80.10",
+      latest: "1.8.0",
+      newerUnsupported: null,
+      updateAvailable: true,
+    });
+    const user = userEvent.setup();
+    render(<PackageManagerDialog project={project} />);
+    await screen.findByText("pi-subagents");
+    await user.click(screen.getByRole("tab", { name: /installed/i }));
+
+    expect(await screen.findByText("Pi 1.8.0 is available.")).toBeVisible();
+    expect(screen.getByText(/This is a new major Pi release/)).toBeVisible();
+    expect(screen.getByRole("button", { name: "Update Pi to 1.8.0" })).toBeEnabled();
   });
 
   it("refreshes model catalogs without the package warning", async () => {

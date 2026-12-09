@@ -1,7 +1,7 @@
 //! Windowless provider sign-in through Pi's own SDK.
 //!
-//! Pi 0.80 has no RPC login, and its interactive `/login` needs a console. Instead, Pi Desktop
-//! runs a short-lived Node helper (`pi-helpers/pi-login.mjs`) that imports the user's installed Pi
+//! Pi (0.80 and 1.x) has no RPC login, and its interactive `/login` needs a console. Instead, Pi
+//! Desktop runs a short-lived Node helper (`pi-helpers/pi-login.mjs`) that imports the user's installed Pi
 //! package and calls `ModelRuntime.login`, the same flow `/login` uses. Pi performs the OAuth
 //! exchange and writes its own `auth.json`; the helper relays Pi's prompts and events as JSON lines,
 //! which this module validates and forwards to the frontend. The helper exits when the login ends.

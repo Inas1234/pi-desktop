@@ -95,8 +95,32 @@ const interaction = {
   },
 };
 
+/**
+ * Login options as Pi's own `/login` passes them. Pi 1.x's "Sign in with ChatGPT" requires a stable
+ * device ID, which Pi keeps in its global settings (`getOrCreateDeviceId`); Pi 0.80 has neither the
+ * option nor the setting, and ignores the extra argument. Pi queues settings writes, so `flush` must
+ * finish before the helper exits.
+ */
+function deviceIdLogin(SettingsManager) {
+  let settings;
+  return {
+    options: {
+      getDeviceId() {
+        settings ??= SettingsManager?.create?.(agentDir, agentDir);
+        if (typeof settings?.getOrCreateDeviceId !== "function") {
+          throw new Error("This Pi version cannot create a device ID for sign-in.");
+        }
+        return settings.getOrCreateDeviceId();
+      },
+    },
+    flush: async () => settings?.flush?.(),
+  };
+}
+
 try {
-  const { ModelRuntime } = await import(pathToFileURL(join(piRoot, "dist", "index.js")).href);
+  const { ModelRuntime, SettingsManager } = await import(
+    pathToFileURL(join(piRoot, "dist", "index.js")).href
+  );
   const runtime = await ModelRuntime.create({
     authPath: join(agentDir, "auth.json"),
     modelsPath: join(agentDir, "models.json"),
@@ -106,7 +130,14 @@ try {
   if (!provider?.auth?.oauth?.login) {
     throw new Error(`Pi has no subscription sign-in for "${providerId}".`);
   }
-  await runtime.login(providerId, "oauth", interaction);
+  const device = deviceIdLogin(SettingsManager);
+  try {
+    await runtime.login(providerId, "oauth", interaction, device.options);
+  } finally {
+    await device.flush();
+    // Pi 1.x: let a credential write still in progress reach auth.json before exiting.
+    await runtime.settleCredentialWrites?.();
+  }
   send({ type: "done" });
   process.exit(0);
 } catch (error) {

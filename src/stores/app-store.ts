@@ -257,9 +257,18 @@ function assistantFailure(message: PiMessage): Pick<MessageItem, "error" | "erro
     : { error };
 }
 
+/**
+ * Messages that are model context, not conversation. Pi 1.x opens every run with its system prompt
+ * as a `role: "system"` message; Rust drops it before IPC, and this guards any other path.
+ */
+function isHiddenMessage(message: PiMessage): boolean {
+  return message.role === "system";
+}
+
 export function normalizeMessages(messages: PiMessage[]): TranscriptItem[] {
   const result: TranscriptItem[] = [];
   messages.forEach((message, index) => {
+    if (isHiddenMessage(message)) return;
     const id = message.id ?? `${message.role ?? "message"}-${index}`;
     if (message.role === "user" || message.role === "assistant") {
       result.push({
@@ -661,7 +670,7 @@ function applyPiEvent(
   }
   if (eventType === "message_start") {
     const message = value.message as PiMessage | undefined;
-    if (!message) return runtime;
+    if (!message || isHiddenMessage(message)) return runtime;
     const id = eventMessageId(message, seq);
     if (message.role === "toolResult" || message.role === "bashExecution") return runtime;
     if (message.role !== "user" && message.role !== "assistant") {
@@ -703,7 +712,7 @@ function applyPiEvent(
   }
   if (eventType === "message_end") {
     const message = value.message as PiMessage | undefined;
-    if (!message) return runtime;
+    if (!message || isHiddenMessage(message)) return runtime;
     if (message.role === "user") {
       const id = eventMessageId(message, seq);
       const existing = runtime.messages.some(

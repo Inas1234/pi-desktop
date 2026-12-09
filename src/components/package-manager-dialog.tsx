@@ -81,6 +81,13 @@ function operationTitle(kind: PackageOperationKind | null) {
   return "Pi package operation";
 }
 
+/** Whether moving from `installed` to `target` crosses a major Pi version, such as 0.80 → 1.8. */
+function isMajorUpdate(installed: string | null, target: string): boolean {
+  const major = (version: string | null) => /^(\d+)\./.exec(version ?? "")?.[1];
+  const from = major(installed);
+  return from !== undefined && from !== major(target);
+}
+
 /** One line on where the installed Pi stands; the notes under it carry the caveats. */
 function piUpdateStatus(report: PiUpdateReport | null, checking: boolean) {
   if (!report) return checking ? "Checking npm for a newer Pi…" : "Not checked for updates yet.";
@@ -596,7 +603,13 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
                     {piUpdate?.newerUnsupported && (
                       <p>
                         Pi {piUpdate.newerUnsupported} is out, but it needs a newer Pi Desktop. This
-                        one works with Pi {piUpdate.supportedSeries}.x.
+                        one works with Pi {piUpdate.supportedSeries}.
+                      </p>
+                    )}
+                    {piTarget && isMajorUpdate(piInstalled, piTarget) && (
+                      <p>
+                        This is a new major Pi release. Some providers, settings, and extension APIs
+                        changed; Pi&apos;s changelog lists what to check.
                       </p>
                     )}
                     {piCheckError && (

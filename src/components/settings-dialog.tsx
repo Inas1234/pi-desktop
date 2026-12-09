@@ -304,7 +304,7 @@ export function SettingsDialog() {
             <div className="setting-row">
               <span>
                 <strong>Pi Desktop {__APP_VERSION__}</strong>
-                <small>Windows x64 · Pi 0.80.x protocol</small>
+                <small>Windows x64 · Pi 0.80.x and 1.0–1.8</small>
               </span>
               <Button
                 size="sm"

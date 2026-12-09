@@ -118,11 +118,13 @@ There is no embedded Node backend and no second conversation database.
 - Remove or update one package, manually update all packages, cancel long operations, and inspect
   bounded progress output.
 - Check for Pi updates on demand (one request to the npm registry, never in the background), update
-  Pi to the newest release this build supports, and refresh Pi's model catalogs
-  (`pi update --models`). Pi is reinstalled through Pi's own installer logic (npm, pnpm, yarn, or
-  bun, as it was installed) but pinned to that version, because `pi update --self` would move to
-  npm's latest even when it is a series this build cannot drive yet. A newer series is reported as
-  needing a newer Pi Desktop and is never installed.
+  Pi to the newest release this build supports (see [Supported Pi versions](#supported-pi-versions)),
+  and refresh Pi's model catalogs (`pi update --models`). Pi is reinstalled through the installed
+  Pi's own installer logic (npm or pnpm on Windows, or the `selfUpdateCommand` /
+  `PI_SELF_UPDATE_COMMAND` you configured for Pi 1.5+) but pinned to that version, because
+  `pi update --self` would move to the latest release even when this build cannot drive it yet. A
+  newer release is reported as needing a newer Pi Desktop and is never installed. Moving from Pi
+  0.80 to 1.x is flagged as a major update.
 - Browse Pi packages in the app, search and filter them by type on demand, and install a catalog
   entry through Pi in one step. The catalog is the same set the [pi.dev gallery](https://pi.dev/packages)
   shows (npm packages tagged `pi-package`), read from the public npm registry search API because
@@ -225,7 +227,8 @@ There is no embedded Node backend and no second conversation database.
 
 ### Runtime and safety
 
-- Discover `pi.cmd`, validate Pi 0.80.x compatibility, and allow a manual path override.
+- Discover `pi.cmd`, validate that it is a [supported Pi version](#supported-pi-versions), and allow
+  a manual path override.
 - Detect an oh-my-pi (`omp`) install and explain in Settings why it cannot be used yet.
 - Communicate through Pi's strict line-delimited JSON RPC mode.
 - Correlate responses by request ID and tolerate unknown future fields and events.
@@ -261,7 +264,7 @@ Those features should not be added at the expense of the chat-first workflow or 
 - pnpm 10
 - Rust 1.88 or newer with a working Windows linker toolchain
 - WebView2 Runtime, included with supported Windows installations
-- `@earendil-works/pi-coding-agent` 0.80.x
+- `@earendil-works/pi-coding-agent` 0.80.x or 1.0–1.8 (see [Supported Pi versions](#supported-pi-versions))
 
 For an MSVC Rust host, install Visual Studio's **Desktop development with C++** workload and a
 Windows SDK. A complete MinGW/GNU Rust host also works for local development.
@@ -275,6 +278,33 @@ pi --version
 
 Pi Desktop prefers `pi.cmd` on Windows. If Pi is not on `PATH`, select the executable manually in
 Settings.
+
+### Supported Pi versions
+
+| Pi version | Status |
+| --- | --- |
+| 0.80.x | Supported (the series Pi Desktop was first built for) |
+| 0.81–0.99 | Not supported: interim releases that were not validated; update to 1.8 |
+| 1.0–1.8 | Supported; validated against 1.8.0, the newest release when this build was made |
+| 1.9 and newer | Reported as needing a newer Pi Desktop until validated |
+
+Pi ships breaking changes in minor releases, so each new 1.x minor release is checked before the
+range grows. The Pi 1.x differences Pi Desktop handles:
+
+- Every run starts with the system prompt as a `role: "system"` message, also stored in the session
+  file. Rust drops it before IPC; transcripts, chat summaries, search, and exports leave it out.
+- `message_update` carries only deltas (Pi Desktop already used only deltas), and `agent_end` and
+  tool results repeat data (`messages`, `structuredContent`) that is stripped before IPC.
+- `prompt` responses say whether the prompt started a run, was queued, or was handled at once;
+  a started or queued prompt waits for `agent_settled` instead of trusting an early `get_state`.
+- `agent_settled` reports `aborted`; a run you stopped does not raise a "finished" notification.
+- New session entries (`usage`, `context_edit`) are tolerated and, as in Pi, not shown.
+- Sign-in passes Pi's own device ID, which "Sign in with ChatGPT" requires.
+- The updater honours a configured `selfUpdateCommand` or `PI_SELF_UPDATE_COMMAND`.
+- Account folders share Pi's `mcp.json`; MCP sign-ins (`mcp-auth.json`) stay per account.
+
+RPC commands, extension UI requests, `get_commands`, session directories, and the package CLI are
+unchanged between 0.80 and 1.8.
 
 ## Quick start
 
@@ -628,7 +658,7 @@ If needed, open Settings and provide the full path to `pi.cmd`.
 Pi Desktop recognizes oh-my-pi (`@oh-my-pi/pi-coding-agent`, the `omp` command) but cannot drive
 it. Its RPC mode rejects the `--approve`/`--no-approve` project-trust flags, never sends
 `agent_settled`, has no `get_commands` catalog, and keeps logins in its own encrypted store.
-Install Pi 0.80.x alongside it, or choose `pi.cmd` in Settings.
+Install Pi 0.80.x or 1.0–1.8 alongside it, or choose `pi.cmd` in Settings.
 
 ### `link.exe` not found
 

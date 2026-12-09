@@ -9,7 +9,7 @@
  * from Windows Credential Manager.
  *
  * Pi 0.99 and newer ship MCP support: connectors are handed to it with
- * `pi.registerMcpServer()`. Older Pi releases (0.80.x, the series Pi Desktop
+ * `pi.registerMcpServer()`. Older Pi releases (0.80.x, which Pi Desktop also
  * validates) get the small dependency-free client below: stdio and streamable
  * HTTP, tools only, namespaced as `mcp__<server>__<tool>` like Pi's own.
  *

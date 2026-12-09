@@ -27,6 +27,8 @@ pub struct Attention {
 
 pub(super) fn attention_for(value: &Value) -> Option<(AttentionKind, Option<String>)> {
     match value.get("type").and_then(Value::as_str)? {
+        // Pi 1.1+ marks a run the user stopped; that needs no "finished" notice.
+        "agent_settled" if value.get("aborted").and_then(Value::as_bool) == Some(true) => None,
         "agent_settled" => Some((AttentionKind::Finished, None)),
         "extension_ui_request"
             if matches!(
@@ -286,6 +288,15 @@ mod tests {
         assert_eq!(
             attention_for(&json!({"type": "agent_settled"})),
             Some((AttentionKind::Finished, None))
+        );
+        // Pi 1.1+ fields: a finished run still notifies, a run the user aborted does not.
+        assert_eq!(
+            attention_for(&json!({"type": "agent_settled", "aborted": false})),
+            Some((AttentionKind::Finished, None))
+        );
+        assert_eq!(
+            attention_for(&json!({"type": "agent_settled", "aborted": true})),
+            None
         );
         assert_eq!(
             attention_for(&json!({"type": "extension_ui_request", "method": "confirm", "title": "Allow?"})),

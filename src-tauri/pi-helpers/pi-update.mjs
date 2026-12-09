@@ -1,9 +1,10 @@
 // Updates the installed Pi CLI to one exact version, without a console window.
 //
-// Pi's own `pi update --self` always moves to npm's newest release, which can be a release this
-// app cannot drive yet. This asks Pi's own installer logic for the command that reinstalls Pi the
-// way it was installed (npm, pnpm, yarn or bun) but pins the version Pi Desktop chose, then runs
-// it with output piped back to Pi Desktop.
+// Pi's own `pi update --self` always moves to the newest release, which can be a release this
+// app cannot drive yet. This asks the installed Pi's own installer logic (Pi 0.80 or 1.x) for the
+// command that reinstalls Pi the way it was installed (npm or pnpm on Windows, or the user's own
+// self-update command on Pi 1.5+) but pins the version Pi Desktop chose, then runs it with output
+// piped back to Pi Desktop.
 //
 // argv: <pi package root> <exact version>
 // exit: 0 updated, 2 this installation cannot update itself (instruction on stderr), 1 failed.
@@ -35,26 +36,50 @@ try {
 }
 
 const packageName = config.PACKAGE_NAME;
-// Pi honours a custom npm command from its global settings; so does this.
-let npmCommand;
+const stringArray = (value) =>
+  Array.isArray(value) && value.length > 0 && value.every((part) => typeof part === "string")
+    ? value
+    : undefined;
+// Pi honours a custom npm command and (1.5+) a custom self-update command from its global
+// settings; so does this.
+let settings = {};
 try {
-  const settings = JSON.parse(readFileSync(config.getSettingsPath(), "utf8"));
-  if (
-    Array.isArray(settings?.npmCommand) &&
-    settings.npmCommand.length > 0 &&
-    settings.npmCommand.every((part) => typeof part === "string")
-  ) {
-    npmCommand = settings.npmCommand;
-  }
+  settings = JSON.parse(readFileSync(config.getSettingsPath(), "utf8")) ?? {};
 } catch {
-  // No settings file, or unreadable: Pi falls back to npm the same way.
+  // No settings file, or unreadable: Pi falls back to its defaults the same way.
 }
-
+const npmCommand = stringArray(settings.npmCommand);
 const target = { packageName, installSpec: `${packageName}@${version}` };
-const command = config.getSelfUpdateCommand(packageName, npmCommand, target);
-if (!command) {
-  const instruction = config.getSelfUpdateUnavailableInstruction?.(packageName, npmCommand, target);
-  fail(instruction ?? "This Pi installation cannot update itself.", 2);
+
+// Pi 1.5+: `PI_SELF_UPDATE_COMMAND` or the `selfUpdateCommand` setting is explicit user intent and
+// replaces install-method detection, as in `pi update`.
+const configured =
+  typeof config.getConfiguredSelfUpdateArgv === "function" &&
+  typeof config.makeConfiguredSelfUpdateCommand === "function"
+    ? config.getConfiguredSelfUpdateArgv(stringArray(settings.selfUpdateCommand))
+    : undefined;
+
+let command;
+if (configured) {
+  command = config.makeConfiguredSelfUpdateCommand(configured, { packageName, version });
+} else {
+  const method = config.detectInstallMethod?.();
+  // Like `pi update`, update on Windows only npm and pnpm installs.
+  if (process.platform === "win32" && method && method !== "npm" && method !== "pnpm") {
+    fail(
+      `Pi updates itself on Windows only for npm and pnpm installs (this one: ${method}). Update ${target.installSpec} the way you installed it.`,
+      2,
+    );
+  }
+  command = config.getSelfUpdateCommand(packageName, npmCommand, target);
+  if (!command) {
+    const instruction = config.getSelfUpdateUnavailableInstruction?.(
+      packageName,
+      npmCommand,
+      target,
+    );
+    fail(instruction ?? "This Pi installation cannot update itself.", 2);
+  }
 }
 
 process.stdout.write(`Running ${command.display}\n`);

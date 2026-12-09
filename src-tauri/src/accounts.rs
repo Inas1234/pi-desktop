@@ -52,10 +52,13 @@ const SHARED_DIRECTORIES: [&str; 9] = [
     "npm",
     "git",
 ];
-const SHARED_FILES: [&str; 5] = [
+/// `mcp.json` is Pi 1.x's own MCP server list; its MCP sign-ins (`mcp-auth.json`) stay private to
+/// the account like `auth.json`.
+const SHARED_FILES: [&str; 6] = [
     "settings.json",
     "models.json",
     "keybindings.json",
+    "mcp.json",
     "SYSTEM.md",
     "APPEND_SYSTEM.md",
 ];
@@ -133,7 +136,7 @@ pub struct NewAccountRequest {
     pub kind: AccountKind,
 }
 
-/// Subscription providers that Pi 0.80 can sign in to with `/login <provider>`.
+/// Subscription providers that Pi 0.80 and 1.x can sign in to with `/login <provider>`.
 pub fn login_providers() -> Vec<ProviderOption> {
     [
         ("anthropic", "Anthropic (Claude Pro/Max)"),
@@ -1082,11 +1085,19 @@ mod tests {
         fs::create_dir_all(main.join("sessions").join("--project--")).unwrap();
         fs::write(main.join("settings.json"), br#"{"theme":"dark"}"#).unwrap();
         fs::write(main.join("auth.json"), br#"{"anthropic":{}}"#).unwrap();
+        // Pi 1.x: the MCP server list is shared, MCP sign-ins are not.
+        fs::write(main.join("mcp.json"), br#"{"mcpServers":{}}"#).unwrap();
+        fs::write(main.join("mcp-auth.json"), br#"{"server":{}}"#).unwrap();
 
         let warnings = prepare_overlay(&main, &overlay).unwrap();
         assert!(warnings.is_empty(), "{warnings:?}");
         assert!(overlay.join("sessions").join("--project--").is_dir());
         assert!(!overlay.join("auth.json").exists());
+        assert_eq!(
+            fs::read(overlay.join("mcp.json")).unwrap(),
+            br#"{"mcpServers":{}}"#
+        );
+        assert!(!overlay.join("mcp-auth.json").exists());
 
         // Pi rewrites settings in place, so writes through the overlay reach the real file.
         fs::write(overlay.join("settings.json"), br#"{"theme":"light"}"#).unwrap();

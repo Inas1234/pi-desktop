@@ -224,6 +224,7 @@ pub struct PiUpdateReport {
     pub latest: Option<String>,
     /// Newest stable release in the supported series.
     pub latest_compatible: Option<String>,
+    /// The Pi releases this build drives, as a label such as "0.80.x and 1.0–1.8".
     pub supported_series: String,
     /// `latest_compatible` is newer than what is installed and Pi can update itself.
     pub update_available: bool,

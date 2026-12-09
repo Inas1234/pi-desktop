@@ -8,8 +8,30 @@ const MAX_STRING_BYTES: usize = 8 * 1024;
 const MAX_KEY_BYTES: usize = 512;
 const TRUNCATED_TEXT: &str = "… output truncated …\n";
 
+/// Whether a Pi message never appears in the transcript. Pi 1.x opens every run with its system
+/// prompt as a `role: "system"` message (and stores it in the session file); it is model context,
+/// often tens of kilobytes, and Pi's own UI does not show it either.
+pub fn is_hidden_message(message: &Value) -> bool {
+    message.get("role").and_then(Value::as_str) == Some("system")
+}
+
+/// Whether an event is dropped before IPC because nothing in the WebView uses it.
+pub fn is_hidden_event(value: &Value) -> bool {
+    matches!(
+        value.get("type").and_then(Value::as_str),
+        Some("message_start" | "message_end")
+    ) && value.get("message").is_some_and(is_hidden_message)
+}
+
 pub fn project_event(value: &mut Value) {
     match value.get("type").and_then(Value::as_str) {
+        // `agent_end` repeats every message of the run (on Pi 1.x including the system prompt).
+        // The transcript is built from the individual message events, so only the boundary is kept.
+        Some("agent_end") => {
+            if let Some(object) = value.as_object_mut() {
+                object.remove("messages");
+            }
+        }
         Some("tool_execution_start" | "tool_execution_update" | "tool_execution_end") => {
             project_field(value, "args", "argsTruncated");
             let payload_key = if value.get("partialResult").is_some() {
@@ -86,6 +108,14 @@ fn project_tool_payload(payload: &mut Value) {
         return;
     }
     if let Some(object) = payload.as_object_mut() {
+        // Pi 1.x repeats a tool's text output as `structuredContent`; the card renders `content`.
+        // Structured output is kept when it is all a tool returned.
+        if object
+            .get("content")
+            .is_some_and(|content| !extract_text(content).is_empty())
+        {
+            object.remove("structuredContent");
+        }
         let mut content = object.remove("content");
         let had_details = object.contains_key("details");
         if let Some(content) = content.as_mut() {
@@ -280,7 +310,23 @@ fn truncate_start(value: &str, max_bytes: usize) -> (String, bool) {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{MAX_DETAILS_BYTES, project_event, project_message};
+    use super::{MAX_DETAILS_BYTES, is_hidden_event, project_event, project_message};
+
+    #[test]
+    fn hides_pi_1x_system_prompt_events_and_keeps_structured_only_results() {
+        let system = json!({"type":"message_start","message":{"role":"system","content":"","sections":{"preamble":"x"}}});
+        assert!(is_hidden_event(&system));
+        assert!(!is_hidden_event(&json!({"type":"message_start","message":{"role":"user","content":"hi"}})));
+        assert!(!is_hidden_event(&json!({"type":"agent_end","messages":[{"role":"system"}]})));
+
+        // A text result drops the duplicate; a structured-only result (an MCP tool) keeps it.
+        let mut text = json!({"type":"tool_execution_end","toolCallId":"a","result":{"content":[{"type":"text","text":"hi"}],"structuredContent":"hi"}});
+        project_event(&mut text);
+        assert!(text["result"].get("structuredContent").is_none());
+        let mut structured = json!({"type":"tool_execution_end","toolCallId":"b","result":{"content":[],"structuredContent":{"rows":2}}});
+        project_event(&mut structured);
+        assert_eq!(structured["result"]["structuredContent"]["rows"], 2);
+    }
 
     #[test]
     fn bounds_tool_text_and_structured_details() {

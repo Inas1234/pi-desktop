@@ -162,7 +162,16 @@ fn verdict(
         RuntimeKind::Pi if version.is_some_and(is_compatible_version) => {
             ("ready", true, "Pi is ready.".into())
         }
-        RuntimeKind::Pi => ("ready", false, "Pi Desktop requires Pi 0.80.x.".into()),
+        RuntimeKind::Pi => (
+            "ready",
+            false,
+            version.map_or_else(
+                || format!("Pi Desktop works with Pi {SUPPORTED_PI_VERSIONS}."),
+                |version| {
+                    format!("Pi Desktop works with Pi {SUPPORTED_PI_VERSIONS}, not Pi {version}.")
+                },
+            ),
+        ),
     }
 }
 
@@ -174,8 +183,8 @@ fn oh_my_pi_message(version: Option<&Version>) -> String {
     format!(
         "{name} is installed, but Pi Desktop cannot drive it yet. Its RPC mode rejects the \
          --approve/--no-approve project-trust flags, never sends agent_settled, has no \
-         get_commands catalog, and keeps logins in its own encrypted store. Install Pi 0.80.x \
-         ({PI_PACKAGE}) alongside it, or choose pi.cmd in Settings."
+         get_commands catalog, and keeps logins in its own encrypted store. Install Pi \
+         {SUPPORTED_PI_VERSIONS} ({PI_PACKAGE}) alongside it, or choose pi.cmd in Settings."
     )
 }
 
@@ -244,11 +253,19 @@ fn installed_package_root(executable: &Path) -> Option<(RuntimeKind, Version, Pa
     })
 }
 
-/// The Pi release series this build drives; shown when a newer series is out.
-pub const SUPPORTED_PI_SERIES: &str = "0.80";
+/// The Pi releases this build drives, for messages and the updater: the 0.80 series, and Pi 1.x up
+/// to the newest minor release whose RPC, session, login and updater surfaces were checked.
+pub const SUPPORTED_PI_VERSIONS: &str = "0.80.x and 1.0–1.8";
+/// The newest Pi 1.x minor release this build was validated against. A later minor release can
+/// change the protocol (Pi ships breaking changes in minor releases), so it waits for a new build.
+const NEWEST_VALIDATED_PI_1_MINOR: u64 = 8;
 
 pub fn is_compatible_version(version: &Version) -> bool {
-    version.major == 0 && version.minor == 80
+    match version.major {
+        0 => version.minor == 80,
+        1 => version.minor <= NEWEST_VALIDATED_PI_1_MINOR,
+        _ => false,
+    }
 }
 
 pub fn command_for(path: &PathBuf) -> Command {
@@ -274,12 +291,20 @@ mod tests {
     };
 
     #[test]
-    fn accepts_only_the_validated_pi_protocol_series() {
-        assert!(is_compatible_version(&Version::parse("0.80.0").unwrap()));
-        assert!(is_compatible_version(&Version::parse("0.80.10").unwrap()));
-        assert!(!is_compatible_version(&Version::parse("0.79.9").unwrap()));
-        assert!(!is_compatible_version(&Version::parse("0.81.0").unwrap()));
-        assert!(!is_compatible_version(&Version::parse("1.0.0").unwrap()));
+    fn accepts_only_the_validated_pi_protocol_releases() {
+        for supported in ["0.80.0", "0.80.10", "1.0.0", "1.5.2", "1.8.0", "1.8.9"] {
+            assert!(
+                is_compatible_version(&Version::parse(supported).unwrap()),
+                "{supported}"
+            );
+        }
+        // Between the two validated lines, and anything newer than the last validated minor.
+        for unsupported in ["0.79.9", "0.81.0", "0.87.1", "0.99.2", "1.9.0", "2.0.0"] {
+            assert!(
+                !is_compatible_version(&Version::parse(unsupported).unwrap()),
+                "{unsupported}"
+            );
+        }
     }
 
     #[test]
@@ -379,12 +404,18 @@ mod tests {
     #[test]
     fn reports_runtime_specific_compatibility() {
         let pi = Version::parse("0.80.10").unwrap();
+        let pi_one = Version::parse("1.8.0").unwrap();
+        let newer_pi = Version::parse("1.9.0").unwrap();
         let old_pi = Version::parse("0.79.0").unwrap();
         let omp = Version::parse("19.4.9").unwrap();
 
         assert_eq!(verdict(RuntimeKind::Pi, Some(&pi), true).0, "ready");
         assert!(verdict(RuntimeKind::Pi, Some(&pi), true).1);
+        assert!(verdict(RuntimeKind::Pi, Some(&pi_one), true).1);
         assert!(!verdict(RuntimeKind::Pi, Some(&old_pi), true).1);
+        let (_, compatible, message) = verdict(RuntimeKind::Pi, Some(&newer_pi), true);
+        assert!(!compatible);
+        assert!(message.contains("not Pi 1.9.0"), "{message}");
         assert_eq!(verdict(RuntimeKind::Pi, None, false).0, "unavailable");
 
         let (status, compatible, message) = verdict(RuntimeKind::OhMyPi, Some(&omp), true);

@@ -279,7 +279,7 @@ export interface PiUpdateReport {
   installed: string | null;
   latest: string | null;
   latestCompatible: string | null;
-  /** e.g. "0.80": the Pi series this build drives. */
+  /** e.g. "0.80.x and 1.0–1.8": the Pi releases this build drives, ready to show. */
   supportedSeries: string;
   updateAvailable: boolean;
   /** npm's latest when it is past the supported series and needs a newer Pi Desktop. */

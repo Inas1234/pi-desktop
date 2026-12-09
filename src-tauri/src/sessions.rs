@@ -385,9 +385,15 @@ fn build_index_with_limit(
     })
 }
 
+/// Entries the transcript shows. Everything else on the branch, including Pi 1.x's `usage` and
+/// `context_edit` entries, the system prompt it stores as a `system` message, and unknown future
+/// entry types, is skipped; `context_edit` changes only what the model sees, as in Pi's own UI.
 fn is_transcript_entry(value: &Value) -> bool {
     match value.get("type").and_then(Value::as_str) {
-        Some("message" | "branch_summary" | "compaction") => true,
+        Some("message") => value
+            .get("message")
+            .is_some_and(|message| !projection::is_hidden_message(message)),
+        Some("branch_summary" | "compaction") => true,
         Some("custom_message") => value.get("display").and_then(Value::as_bool) == Some(true),
         _ => false,
     }
@@ -395,7 +401,10 @@ fn is_transcript_entry(value: &Value) -> bool {
 
 fn project_transcript_entry(value: &Value) -> Option<Value> {
     match value.get("type").and_then(Value::as_str)? {
-        "message" => value.get("message").cloned(),
+        "message" => value
+            .get("message")
+            .filter(|message| !projection::is_hidden_message(message))
+            .cloned(),
         "custom_message" if value.get("display").and_then(Value::as_bool) == Some(true) => {
             Some(json!({
                 "role": "custom",
@@ -561,7 +570,11 @@ pub(crate) fn read_summary(path: &Path, active_session: Option<&Path>) -> AppRes
                     .map(|value| truncate(value, 256))
                     .or(name);
             }
-            Some("message") => {
+            Some("message")
+                if value
+                    .get("message")
+                    .is_some_and(|message| !projection::is_hidden_message(message)) =>
+            {
                 message_count += 1;
                 if preview.is_none()
                     && value
@@ -637,7 +650,40 @@ mod tests {
     use super::{
         MAX_CACHED_SESSION_INDEXES, SessionIndex, SessionIndexCache, build_index_with_limit,
         encode_project_path, load_message_page, read_summary, resolve_project_session_dir,
+        visit_active_entries,
     };
+
+    const PI_180_SESSION: &str = include_str!("../tests/fixtures/pi-rpc/pi-1.8.0-session.jsonl");
+
+    #[test]
+    fn reads_a_pi_1_8_session_without_its_system_prompt_or_context_entries() {
+        let mut file = NamedTempFile::new().unwrap();
+        file.write_all(PI_180_SESSION.as_bytes()).unwrap();
+
+        // The leaf is a `context_edit` child of a `usage` entry; the branch still resolves.
+        let page = load_message_page(file.path(), None, 200).unwrap();
+        let roles = page
+            .messages
+            .iter()
+            .map(|message| message["role"].as_str().unwrap_or_default())
+            .collect::<Vec<_>>();
+        assert_eq!(roles, ["user", "assistant", "toolResult", "assistant"]);
+        assert!(!page.has_older);
+        // `context_edit` only changes model context: the transcript keeps the user's message.
+        assert_eq!(page.messages[0]["content"][0]["text"], "read hello");
+
+        let summary = read_summary(file.path(), None).unwrap();
+        assert_eq!(summary.message_count, 4);
+        assert_eq!(summary.preview.as_deref(), Some("read hello"));
+
+        let mut exported = Vec::new();
+        visit_active_entries(file.path(), |message| {
+            exported.push(message["role"].as_str().unwrap_or_default().to_owned());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(exported, ["user", "assistant", "toolResult", "assistant"]);
+    }
 
     #[test]
     fn session_index_cache_evicts_the_oldest_entry() {

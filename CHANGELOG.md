@@ -29,6 +29,21 @@ All notable changes to Pi Desktop are documented here.
   release this build supports (pinned, through Pi's own installer logic), and refresh Pi's model
   catalogs. Newer unsupported Pi series are reported, not installed.
 
+### Changed
+
+- Supported Pi versions are now 0.80.x and 1.0–1.8 (validated against Pi 1.8.0, npm's current
+  release). The updater offers Pi 1.8 to Pi 0.80 installs and marks it as a major update; Pi 1.9 and
+  newer are reported as needing a newer Pi Desktop. Pi 0.81–0.99 are not supported.
+- Pi 1.x protocol differences are handled: the per-run system-prompt message is kept out of the
+  transcript, chat summaries and exports; prompt dispositions decide when a chat can be idle; an
+  aborted run raises no "finished" notification; duplicate `agent_end` and tool-result payloads are
+  stripped before IPC. See README, "Supported Pi versions".
+- The updater uses the self-update command you configured for Pi 1.5+ and, like `pi update`,
+  updates only npm and pnpm installs on Windows.
+- Account folders share Pi 1.x's `mcp.json`; MCP sign-ins stay per account.
+- The sign-in helper passes Pi's own device ID, as Pi's `/login` does; Pi 1.x's "Sign in with
+  ChatGPT" (`openai`) requires it.
+
 ### Fixed
 
 - Signing in to a subscription account opened a visible Pi console where you had to type `/login`.
