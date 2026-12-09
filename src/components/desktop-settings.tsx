@@ -1,7 +1,9 @@
 import { Keyboard } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { PaneHeader, SettingRow } from "@/components/settings/pane";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import type { AppSettings } from "@/lib/types";
 import { appStore } from "@/stores/app-store";
 
@@ -18,43 +20,30 @@ export function DesktopSettings({ settings }: { settings: AppSettings }) {
 
   return (
     <section className="settings-section">
-      <h3>Desktop</h3>
-      <div className="setting-row">
-        <span>
-          <strong>Completion notifications</strong>
-          <small>
-            Show a Windows notification when Pi finishes or needs input while unfocused.
-          </small>
-        </span>
-        <button
-          type="button"
-          className="switch"
-          role="switch"
-          aria-checked={notify}
+      <PaneHeader
+        title="Desktop"
+        description="How Pi Desktop behaves in Windows: notifications, the tray and shortcuts."
+      />
+      <SettingRow
+        label="Completion notifications"
+        hint="Show a Windows notification when Pi finishes or needs input while unfocused."
+      >
+        <Switch
           aria-label="Completion notifications"
-          data-on={notify}
-          onClick={() => void appStore.updateSettings({ notifyOnCompletion: !notify })}
-        >
-          <span />
-        </button>
-      </div>
-      <div className="setting-row">
-        <span>
-          <strong>Keep running in the tray</strong>
-          <small>Closing or minimising hides the window; quit from the tray icon.</small>
-        </span>
-        <button
-          type="button"
-          className="switch"
-          role="switch"
-          aria-checked={tray}
+          checked={notify}
+          onCheckedChange={(next) => void appStore.updateSettings({ notifyOnCompletion: next })}
+        />
+      </SettingRow>
+      <SettingRow
+        label="Keep running in the tray"
+        hint="Closing or minimising hides the window; quit from the tray icon."
+      >
+        <Switch
           aria-label="Keep running in the tray"
-          data-on={tray}
-          onClick={() => void appStore.updateSettings({ minimizeToTray: !tray })}
-        >
-          <span />
-        </button>
-      </div>
+          checked={tray}
+          onCheckedChange={(next) => void appStore.updateSettings({ minimizeToTray: next })}
+        />
+      </SettingRow>
       <form
         className="setting-row"
         onSubmit={(event) => {
@@ -79,18 +68,20 @@ export function DesktopSettings({ settings }: { settings: AppSettings }) {
           </Button>
         </span>
       </form>
-      <div className="setting-actions">
+      <SettingRow
+        label="Keyboard shortcuts"
+        hint="Every shortcut in the app and the composer, on one sheet."
+      >
         <Button
           size="sm"
-          variant="ghost"
           onClick={() => {
             appStore.setSettingsOpen(false);
             appStore.setShortcutsOpen(true);
           }}
         >
-          <Keyboard size={14} /> Keyboard shortcuts
+          <Keyboard size={14} aria-hidden="true" /> View shortcuts
         </Button>
-      </div>
+      </SettingRow>
     </section>
   );
 }

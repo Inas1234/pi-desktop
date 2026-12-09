@@ -115,8 +115,8 @@ textarea {
   .project-row-main,
   .tool-header,
   .subagent-row,
-  .model-row,
   .provider-summary,
+  .settings-tabs [role="tab"],
   .session-retry,
   .session-empty,
   .session-more-results,
@@ -147,6 +147,7 @@ textarea {
   .package-scope button,
   .theme-segment button,
   .provider-summary,
+  .settings-tabs [role="tab"],
   .session-retry,
   .session-empty,
   .session-more-results,
@@ -2239,14 +2240,12 @@ textarea {
 .field-input,
 .number-input,
 .extension-editor,
-.picker-search,
 .package-catalog-search {
   transition: border-color var(--motion-fast) var(--motion-ease);
 }
 .field-input:focus,
 .number-input:focus,
-.extension-editor:focus,
-.picker-search:focus-within {
+.extension-editor:focus {
   border-color: var(--ring);
 }
 .extension-editor {
@@ -2328,11 +2327,6 @@ textarea {
   color: var(--error);
 }
 
-.picker-dialog {
-  width: min(520px, calc(100vw - 32px));
-  padding: 13px;
-}
-.picker-search,
 .palette-search {
   display: flex;
   height: 36px;
@@ -2344,7 +2338,6 @@ textarea {
   padding: 0 9px;
   color: var(--muted);
 }
-.picker-search input,
 .palette-search input {
   min-width: 0;
   flex: 1;
@@ -2352,55 +2345,6 @@ textarea {
   outline: 0;
   color: var(--fg);
   background: transparent;
-}
-.picker-list {
-  max-height: min(480px, 65vh);
-  overflow-y: auto;
-  margin: 8px -4px -4px;
-  padding: 0 4px;
-}
-.picker-list h3 {
-  margin: 12px 7px 5px;
-  color: var(--muted);
-  font-size: 8px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
-}
-.model-row {
-  display: flex;
-  width: 100%;
-  min-height: 39px;
-  align-items: center;
-  gap: 8px;
-  border: 0;
-  border-radius: 2px;
-  padding: 5px 8px;
-  background: transparent;
-  text-align: left;
-}
-.model-row:hover,
-.model-row[data-active="true"] {
-  background: var(--hover);
-}
-.model-row > span:first-child {
-  min-width: 0;
-  flex: 1;
-}
-.model-row strong,
-.model-row small {
-  display: block;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.model-row strong {
-  font-size: 9px;
-  font-weight: 550;
-}
-.model-row small {
-  color: var(--muted);
-  font-size: 8px;
 }
 .picker-empty {
   padding: 22px;
@@ -2469,9 +2413,88 @@ textarea {
   letter-spacing: 0.08em;
 }
 
+/* Settings: categories on the left, one pane on the right. The height is fixed so
+   switching category never resizes the dialog. */
 .settings-dialog {
-  width: min(660px, calc(100vw - 32px));
-  padding: 17px 8px 8px 17px;
+  display: grid;
+  width: min(780px, calc(100vw - 32px));
+  height: min(560px, calc(100vh - 48px));
+  grid-template-columns: 168px minmax(0, 1fr);
+  overflow: hidden;
+  padding: 0;
+}
+.settings-nav {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border-right: 1px solid var(--border);
+  padding: 16px 8px 8px;
+  background: var(--subtle);
+}
+.settings-nav .dialog-title {
+  margin: 0 8px 12px;
+}
+.settings-tabs {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: 1px;
+  overflow-y: auto;
+}
+.settings-tabs [role="tab"] {
+  display: flex;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 0 8px;
+  color: var(--muted);
+  background: transparent;
+  font-size: 10px;
+  text-align: left;
+  white-space: nowrap;
+}
+.settings-tabs [role="tab"][data-group-start] {
+  margin-top: 12px;
+}
+.settings-tabs [role="tab"]:hover {
+  color: var(--fg);
+  background: var(--hover);
+}
+.settings-tabs [role="tab"]:active {
+  background: var(--border);
+}
+.settings-tabs [role="tab"][aria-selected="true"] {
+  border-color: var(--border);
+  color: var(--fg);
+  background: var(--surface);
+  font-weight: 600;
+}
+.settings-tabs [role="tab"] svg {
+  flex: none;
+}
+.settings-pane {
+  min-width: 0;
+  overflow-y: auto;
+  padding: 16px 20px 20px;
+}
+.settings-empty {
+  margin: 12px 0 0;
+  border: 1px dashed var(--border);
+  border-radius: 2px;
+  padding: 12px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.setting-controls {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
 }
 
 .packages-dialog {
@@ -2885,45 +2908,48 @@ textarea {
   color: var(--muted);
   font-size: 9px;
 }
-.settings-scroll {
-  max-height: calc(100vh - 155px);
-  overflow-y: auto;
-  margin-top: 11px;
-  padding-right: 9px;
-}
-.settings-section {
-  border-top: 1px solid var(--border);
-  padding: 15px 0;
-}
-.settings-section:first-child {
-  border-top: 0;
-}
 .settings-section h3 {
-  margin: 0 0 10px;
-  font-size: 9px;
-  font-weight: 650;
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.3;
 }
+/* Pane header. The right padding keeps actions clear of the dialog's close button. */
 .settings-heading {
   display: flex;
+  min-height: 44px;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 16px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 28px 14px 0;
+}
+.settings-heading > div:first-child {
+  min-width: 0;
 }
 .settings-heading h3 {
-  margin-bottom: 3px;
+  overflow-wrap: anywhere;
 }
 .settings-heading p {
+  max-width: 62ch;
   margin: 0;
   color: var(--muted);
-  font-size: 9px;
-  line-height: 1.45;
+  font-size: 10px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
+/* One setting per row: label and helper on the left, the control on the right. */
 .setting-row {
   display: flex;
-  min-height: 42px;
+  min-height: 54px;
   align-items: center;
   justify-content: space-between;
-  gap: 18px;
+  gap: 24px;
+  border-bottom: 1px solid var(--border);
+  padding: 10px 0;
+}
+.setting-row:last-child {
+  border-bottom: 0;
 }
 .setting-row > span:first-child {
   min-width: 0;
@@ -2933,13 +2959,15 @@ textarea {
   display: block;
 }
 .setting-row strong {
-  font-size: 9px;
-  font-weight: 530;
+  font-size: 10px;
+  font-weight: 550;
 }
 .setting-row small {
+  max-width: 64ch;
   margin-top: 3px;
   color: var(--muted);
-  font-size: 8px;
+  font-size: 9px;
+  line-height: 1.45;
 }
 .theme-segment {
   display: flex;
@@ -2997,11 +3025,15 @@ textarea {
 .runtime-report {
   display: flex;
   align-items: flex-start;
-  gap: 9px;
+  gap: 10px;
+  margin-top: 14px;
   border: 1px solid var(--border);
   border-radius: 2px;
-  padding: 9px;
+  padding: 10px;
   background: var(--subtle);
+}
+.runtime-report > span:last-child {
+  min-width: 0;
 }
 .status-icon {
   display: grid;
@@ -3010,7 +3042,7 @@ textarea {
   flex: none;
   place-items: center;
   border-radius: 2px;
-  color: white;
+  color: var(--canvas);
   background: var(--error);
   font-size: 10px;
 }
@@ -3032,12 +3064,8 @@ textarea {
 }
 .runtime-report code {
   color: var(--muted);
-  font-size: 8px;
-}
-.setting-actions {
-  display: flex;
-  gap: 5px;
-  margin: 7px 0;
+  font-size: 9px;
+  overflow-wrap: anywhere;
 }
 .number-input {
   width: 66px;
@@ -3045,7 +3073,7 @@ textarea {
 }
 .provider-list {
   overflow: hidden;
-  margin-top: 10px;
+  margin-top: 14px;
   border: 1px solid var(--border);
   border-radius: 2px;
 }
@@ -3101,6 +3129,23 @@ textarea {
 }
 .credential-source[data-set="true"] {
   color: var(--success);
+}
+.provider-list:empty {
+  display: none;
+}
+.provider-chevron {
+  flex: none;
+  color: var(--muted);
+  transition: transform var(--motion-fast) var(--motion-ease);
+}
+.provider-summary[aria-expanded="true"] .provider-chevron {
+  transform: rotate(180deg);
+}
+.credential-editor > label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: 9px;
 }
 .credential-editor {
   animation: reveal-down var(--motion-base) var(--motion-ease);
@@ -3372,8 +3417,7 @@ textarea {
    so account text mixes them toward --fg. Borders keep the raw tokens. */
 .account-model-label,
 .account-switcher,
-.accounts-settings,
-.picker-scope-toggle {
+.accounts-settings {
   --account-ok: color-mix(in srgb, var(--success) 75%, var(--fg));
   --account-warn: color-mix(in srgb, var(--warning) 75%, var(--fg));
   --account-danger: color-mix(in srgb, var(--error) 75%, var(--fg));
@@ -3459,8 +3503,7 @@ textarea {
   background: var(--hover);
 }
 .account-manage:active,
-.account-row:active:not(:disabled, [data-active="true"]),
-.picker-scope-toggle:active {
+.account-row:active:not(:disabled, [data-active="true"]) {
   background: var(--border);
 }
 .account-switcher-list {
@@ -3494,7 +3537,6 @@ textarea {
 }
 .account-row:focus-visible,
 .account-manage:focus-visible,
-.picker-scope-toggle:focus-visible,
 .account-kind button:focus-visible {
   outline: 1px solid var(--ring);
   outline-offset: -1px;
@@ -3559,31 +3601,6 @@ textarea {
 .account-status[data-status="missing"] {
   border-color: var(--account-warn-line);
   color: var(--account-warn);
-}
-
-.picker-scope-toggle {
-  display: flex;
-  width: 100%;
-  min-height: 30px;
-  align-items: center;
-  gap: 8px;
-  margin-top: 6px;
-  border: 0;
-  border-top: 1px solid var(--border);
-  padding: 6px 8px;
-  color: var(--account-dim);
-  background: transparent;
-  font-size: 8px;
-  text-align: left;
-}
-.picker-scope-toggle > span {
-  width: 12px;
-  flex: none;
-  text-align: center;
-}
-.picker-scope-toggle:hover {
-  color: var(--fg);
-  background: var(--hover);
 }
 
 /* Settings → Accounts */
@@ -6825,5 +6842,269 @@ textarea {
   .artifact-mode button[aria-pressed="true"] {
     outline: 1px solid Highlight;
     outline-offset: -2px;
+  }
+}
+
+/* ==========================================================================
+   Model menu: anchored to the composer's model control. Search on top, the
+   account switcher, models grouped by provider, a submenu per model.
+   ========================================================================== */
+
+.provider-mark {
+  flex: none;
+}
+.provider-mark-frame {
+  fill: none;
+  stroke: var(--ring);
+  stroke-width: 1.5;
+}
+.provider-mark text {
+  font-family: inherit;
+}
+
+.model-menu {
+  display: flex;
+  width: min(348px, calc(100vw - 16px));
+  max-width: none;
+  max-height: min(500px, var(--radix-dropdown-menu-content-available-height, 500px));
+  flex-direction: column;
+  padding: 0;
+}
+.model-menu-search {
+  display: flex;
+  height: 36px;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  border-bottom: 1px solid var(--border);
+  padding: 0 11px;
+  color: var(--muted);
+  transition: border-color var(--motion-fast) var(--motion-ease);
+}
+.model-menu-search:focus-within {
+  border-bottom-color: var(--ring);
+  color: var(--fg);
+}
+.model-menu-search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  color: var(--fg);
+  background: transparent;
+  font-size: 11px;
+}
+.model-menu-search input::placeholder {
+  color: var(--faint);
+}
+.model-menu .account-switcher {
+  flex: none;
+  margin: 0;
+  padding: 4px;
+}
+.model-menu .account-switcher h3,
+.model-menu-label {
+  margin: 0;
+  padding: 7px 8px 4px;
+  color: var(--muted);
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+.model-menu .account-manage {
+  margin: -4px -4px -4px 0;
+  font-size: 9px;
+}
+.model-menu .account-row-text strong {
+  font-size: 10px;
+}
+.model-menu .account-row-text small,
+.model-menu .account-status {
+  font-size: 9px;
+}
+.model-menu-list {
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px;
+}
+.model-item {
+  min-height: 30px;
+  gap: 8px;
+}
+.model-item .provider-mark {
+  color: var(--muted);
+}
+.model-item[data-highlighted] .provider-mark,
+.model-item[data-state="open"] .provider-mark,
+.model-item[data-active="true"] .provider-mark {
+  color: var(--fg);
+}
+.model-item[data-state="open"] {
+  background: var(--hover);
+}
+/* The current model is marked by its check and weight, so it never reads as hovered. */
+.model-item[data-active="true"]:not([data-highlighted], [data-state="open"]) {
+  background: transparent;
+}
+.model-item-name {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.model-item[data-active="true"] .model-item-name {
+  font-weight: 600;
+}
+/* Fixed slots, so the capability icons and context sizes line up down the list. */
+.model-item-hints {
+  display: grid;
+  flex: none;
+  grid-template-columns: 12px 12px 30px;
+  align-items: center;
+  column-gap: 6px;
+  color: var(--muted);
+  font-size: 9px;
+  font-variant-numeric: tabular-nums;
+}
+.model-item-hints > span {
+  display: grid;
+  place-items: center;
+}
+.model-item-hints > [data-hint="thinking"] {
+  grid-column: 1;
+}
+.model-item-hints > [data-hint="image"] {
+  grid-column: 2;
+}
+.model-item-hints > .model-item-context {
+  grid-column: 3;
+  justify-items: end;
+}
+.model-item-check {
+  display: grid;
+  width: 12px;
+  flex: none;
+  place-items: center;
+}
+.model-item-more {
+  flex: none;
+  color: var(--muted);
+}
+.menu-item-check {
+  display: grid;
+  margin-left: auto;
+  place-items: center;
+}
+.model-menu-empty {
+  margin: 0;
+  padding: 22px 14px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.model-menu-scope {
+  min-height: 32px;
+  flex: none;
+  border-top: 1px solid var(--border);
+  border-radius: 0;
+  padding: 0 12px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.model-menu-scope[data-highlighted] {
+  color: var(--fg);
+}
+.model-submenu {
+  width: 236px;
+  max-width: calc(100vw - 16px);
+}
+.model-submenu .model-menu-label {
+  padding-top: 5px;
+}
+.model-details {
+  display: grid;
+  gap: 5px;
+  margin: 0;
+  padding: 6px 7px;
+  font-size: 9px;
+  line-height: 1.4;
+}
+.model-details > div {
+  display: grid;
+  grid-template-columns: 74px minmax(0, 1fr);
+  column-gap: 8px;
+}
+.model-details dt {
+  color: var(--muted);
+}
+.model-details dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.thinking-menu {
+  min-width: 150px;
+}
+.thinking-menu .model-menu-label {
+  padding-top: 5px;
+}
+
+/* Composer footer: model and thinking controls. */
+.text-control > svg {
+  flex: none;
+}
+.text-control:active:not(:disabled) {
+  background: var(--border);
+}
+.text-control[data-state="open"] {
+  color: var(--fg);
+  background: var(--hover);
+}
+.text-control:disabled {
+  color: var(--faint);
+}
+.text-control:disabled:hover {
+  background: transparent;
+}
+
+/* Settings in a narrow window: the categories become a strip across the top. */
+@media (max-width: 640px) {
+  .settings-dialog {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .settings-nav {
+    border-right: 0;
+    border-bottom: 1px solid var(--border);
+    padding: 14px 8px 8px;
+  }
+  .settings-nav .dialog-title {
+    margin-bottom: 10px;
+  }
+  .settings-tabs {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    gap: 2px;
+    padding-bottom: 2px;
+  }
+  .settings-tabs [role="tab"][data-group-start] {
+    margin-top: 0;
+    margin-left: 8px;
+  }
+  .settings-pane {
+    padding: 14px 14px 16px;
+  }
+  .settings-heading {
+    padding-right: 0;
+  }
+  .setting-row {
+    flex-wrap: wrap;
+    gap: 8px 16px;
   }
 }

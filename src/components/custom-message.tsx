@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo } from "react";
+import { lazy, memo, Suspense, useMemo } from "react";
 
 import { StructuredData } from "@/components/structured-data";
 import { SubagentCard } from "@/components/subagent-card";
@@ -9,7 +9,7 @@ const MarkdownBody = lazy(() =>
   import("@/components/markdown-body").then((module) => ({ default: module.MarkdownBody })),
 );
 
-export function CustomMessage({ message }: { message: CustomItem }) {
+export const CustomMessage = memo(function CustomMessage({ message }: { message: CustomItem }) {
   const subagents = useMemo(() => subagentGroupFromCustom(message), [message]);
   if (subagents) return <SubagentCard group={subagents} />;
 
@@ -33,4 +33,4 @@ export function CustomMessage({ message }: { message: CustomItem }) {
       )}
     </article>
   );
-}
+});

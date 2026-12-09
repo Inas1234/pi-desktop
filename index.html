@@ -8,7 +8,16 @@
     <title>Pi Desktop</title>
   </head>
   <body>
-    <div id="root"></div>
+    <!-- Painted with the first frame, before any script runs; React replaces it. -->
+    <div id="root">
+      <div class="splash" role="status">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <path d="M7 10.5h18M11 10.5V23m10-12.5V23" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" />
+          <path d="M5.5 15.5h21" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".42" />
+        </svg>
+        <span>Starting Pi Desktop</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

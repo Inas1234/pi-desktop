@@ -1,5 +1,5 @@
 import { Check, Copy, GitBranch, Pencil, RotateCcw } from "lucide-react";
-import { useState } from "react";
+import { memo, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import type { MessageItem } from "@/lib/types";
@@ -14,7 +14,12 @@ interface MessageActionsProps {
   idle: boolean;
 }
 
-export function MessageActions({ projectId, message, isLastAssistant, idle }: MessageActionsProps) {
+export const MessageActions = memo(function MessageActions({
+  projectId,
+  message,
+  isLastAssistant,
+  idle,
+}: MessageActionsProps) {
   const [copied, setCopied] = useState(false);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(message.text);
@@ -138,4 +143,4 @@ export function MessageActions({ projectId, message, isLastAssistant, idle }: Me
       </Button>
     </div>
   );
-}
+});

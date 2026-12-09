@@ -1,9 +1,8 @@
-import { useSyncExternalStore } from "react";
-
 import { desktop } from "@/lib/bridge";
 import { CONNECTOR_STATUS_KEY, parseConnectorStatus } from "@/lib/connectors";
 import { type ForkPlan, planFork } from "@/lib/message-actions";
 import { qolDesktop } from "@/lib/qol-bridge";
+import { THEME_HINT_KEY } from "@/lib/theme-hint";
 import type {
   AppEvent,
   AppSettings,
@@ -24,6 +23,7 @@ import type {
   ToolItem,
   TranscriptItem,
 } from "@/lib/types";
+import { useStoreSelector } from "@/lib/use-store-selector";
 import { errorMessage, stripTerminalFormatting } from "@/lib/utils";
 
 const defaultSettings: AppSettings = {
@@ -1173,6 +1173,12 @@ function applyTheme(settings: AppSettings) {
     (settings.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
   document.documentElement.classList.toggle("dark", dark);
   document.documentElement.style.colorScheme = dark ? "dark" : "light";
+  try {
+    // Read by main.tsx on the next launch so the first frame is already in this theme.
+    localStorage.setItem(THEME_HINT_KEY, dark ? "dark" : "light");
+  } catch {
+    // Storage can be unavailable; the theme is still applied for this session.
+  }
 }
 
 async function withError<T>(operation: () => Promise<T>): Promise<T | undefined> {
@@ -1627,11 +1633,9 @@ async function runForkPlan(projectId: string, plan: ForkPlan) {
   }
 }
 
-export function useAppStore<T>(selector: (snapshot: AppStoreState) => T): T {
-  const snapshot = useSyncExternalStore(
-    appStore.subscribe,
-    appStore.getSnapshot,
-    appStore.getSnapshot,
-  );
-  return selector(snapshot);
+export function useAppStore<T>(
+  selector: (snapshot: AppStoreState) => T,
+  isEqual?: (previous: T, next: T) => boolean,
+): T {
+  return useStoreSelector(appStore.subscribe, appStore.getSnapshot, selector, isEqual);
 }
