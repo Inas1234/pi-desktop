@@ -12,7 +12,10 @@
     "core:window:allow-close",
     "core:window:allow-is-maximized",
     "dialog:allow-open",
-    "opener:allow-open-url",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://*" }, { "url": "http://*" }]
+    },
     "window-state:default"
   ]
 }

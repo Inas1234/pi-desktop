@@ -252,3 +252,30 @@ fn browser_setup(app: &mut tauri::App) {
             .await;
     });
 }
+
+#[cfg(test)]
+mod capability_tests {
+    use serde_json::Value;
+
+    /// `opener:allow-open-url` without a URL scope refuses every link ("Not allowed to open
+    /// url"), which broke sign-in pages, chat links, and package pages.
+    #[test]
+    fn the_main_window_may_open_web_links_only() {
+        let capability: Value =
+            serde_json::from_str(include_str!("../capabilities/default.json")).expect("json");
+        let opener = capability["permissions"]
+            .as_array()
+            .expect("permissions")
+            .iter()
+            .find(|permission| permission["identifier"] == "opener:allow-open-url")
+            .expect("opener permission with a scope");
+        let mut urls: Vec<&str> = opener["allow"]
+            .as_array()
+            .expect("allow list")
+            .iter()
+            .filter_map(|entry| entry["url"].as_str())
+            .collect();
+        urls.sort_unstable();
+        assert_eq!(urls, ["http://*", "https://*"]);
+    }
+}
