@@ -24,13 +24,18 @@ use uuid::Uuid;
 
 use crate::{
     config::ConfigStore,
+    connectors,
     credentials::CredentialStore,
-    diagnostics::{command_for, diagnose, resolve_pi},
+    diagnostics::{command_for, diagnose},
     error::{AppError, AppResult},
     models::{AppEvent, AppEventKind, PiEnvironmentReport, PromptImage},
     projection, sessions,
     windows_job::JobGuard,
 };
+
+mod qol;
+#[cfg_attr(not(feature = "desktop"), allow(unused_imports))]
+pub use qol::{Attention, AttentionHook, AttentionKind};
 
 const MAX_RPC_RECORD_BYTES: usize = 32 * 1024 * 1024;
 const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
@@ -134,6 +139,7 @@ pub struct ProjectManager {
     channel: ParkingRwLock<Option<Channel<AppEvent>>>,
     sequence: AtomicU64,
     crash_restarts: Mutex<HashMap<String, u64>>,
+    attention: ParkingRwLock<Option<AttentionHook>>,
 }
 
 impl ProjectManager {
@@ -146,6 +152,7 @@ impl ProjectManager {
             channel: ParkingRwLock::new(None),
             sequence: AtomicU64::new(1),
             crash_restarts: Mutex::new(HashMap::new()),
+            attention: ParkingRwLock::new(None),
         })
     }
 
@@ -175,6 +182,39 @@ impl ProjectManager {
             .await
             .get(project_id)
             .is_some_and(|runtimes| !runtimes.is_empty())
+    }
+
+    /// Fails with an actionable message unless every Pi process of the project is settled.
+    pub async fn ensure_project_settled(&self, project_id: &str) -> AppResult<()> {
+        let active_busy = self
+            .runtimes
+            .read()
+            .await
+            .get(project_id)
+            .is_some_and(|runtime| !runtime.can_suspend());
+        let background_busy = self
+            .background_runtimes
+            .read()
+            .await
+            .get(project_id)
+            .is_some_and(|runtimes| runtimes.values().any(|runtime| !runtime.can_suspend()));
+        if active_busy || background_busy {
+            return Err(AppError::Message(
+                "Wait for Pi to finish the current run before switching accounts".into(),
+            ));
+        }
+        Ok(())
+    }
+
+    /// Restarts the given running projects that are settled; busy ones pick up changes later.
+    pub async fn restart_settled_projects(self: &Arc<Self>, project_ids: &[String]) {
+        for project_id in project_ids {
+            if self.is_running(project_id).await
+                && self.ensure_project_settled(project_id).await.is_ok()
+            {
+                let _ = self.restart_project(project_id).await;
+            }
+        }
     }
 
     pub async fn restart_running_projects(self: &Arc<Self>) {
@@ -349,8 +389,7 @@ impl ProjectManager {
             .config
             .project(project_id)
             .ok_or(AppError::ProjectNotFound)?;
-        let pi_path = resolve_pi(self.config.settings().pi_path)
-            .ok_or_else(|| AppError::Message("Pi is not installed or configured".into()))?;
+        let pi_path = crate::diagnostics::require_pi(self.config.settings().pi_path)?;
 
         let mut base = command_for(&pi_path);
         base.current_dir(&project.path)
@@ -369,8 +408,31 @@ impl ProjectManager {
         if let Some(session) = session_path.as_ref().filter(|path| path.exists()) {
             base.arg("--session").arg(session);
         }
-        for (name, secret) in self.credentials.environment() {
-            base.env(name, secret.as_str());
+        crate::accounts::launch_plan(&self.config, &self.credentials, &project)?.apply(&mut base);
+        match connectors::prepare_launch(&self.config) {
+            Ok(Some(plan)) => {
+                base.arg("--extension")
+                    .arg(&plan.extension_path)
+                    .env(connectors::MANIFEST_ENV, &plan.manifest_path);
+                for (name, secret) in &plan.environment {
+                    base.env(name, secret.as_str());
+                }
+            }
+            Ok(None) => {}
+            Err(error) => self.emit(
+                project_id,
+                None,
+                AppEventKind::ProtocolWarning {
+                    message: format!("MCP connectors were not loaded: {error}"),
+                },
+            ),
+        }
+        if let Some(browser) = crate::browser::agent_launch() {
+            base.arg("--extension")
+                .arg(&browser.extension)
+                .env(crate::browser::ENV_ADDRESS, &browser.address)
+                .env(crate::browser::ENV_TOKEN, &browser.token)
+                .env(crate::browser::ENV_CLIENT, project_id);
         }
 
         let mut command = Command::from(base);
@@ -623,12 +685,14 @@ impl ProjectManager {
         }
         let was_settled = runtime.settled.swap(false, Ordering::AcqRel);
         match self.rpc_runtime(&runtime, &mut command).await {
-            Ok(_) => {
+            Ok(response) => {
                 if was_settled
                     && let Ok(state) = self.rpc_runtime(&runtime, &mut object("get_state")).await
                 {
                     update_runtime_identity_from_response(&runtime, &state);
-                    if rpc_reports_session_idle(&runtime, &state) {
+                    if prompt_may_leave_session_idle(&response)
+                        && rpc_reports_session_idle(&runtime, &state)
+                    {
                         runtime.settled.store(true, Ordering::Release);
                         runtime.settled_signal.notify_one();
                     }
@@ -1018,6 +1082,7 @@ impl ProjectManager {
                     .await?,
             );
             let mut messages = array_field(messages_response.as_ref(), "messages");
+            messages.retain(|message| !projection::is_hidden_message(message));
             if messages.len() > 200 {
                 messages = messages.split_off(messages.len() - 200);
             }
@@ -1372,6 +1437,9 @@ async fn process_stdout_frame(
     if value.get("type").and_then(Value::as_str) == Some("command_catalog_changed") {
         *runtime.command_catalog.lock() = None;
     }
+    if projection::is_hidden_event(&value) {
+        return true;
+    }
     projection::project_event(&mut value);
     let settled = value.get("type").and_then(Value::as_str) == Some("agent_settled");
     if let Some(request_id) = overflowing_extension_request(runtime, &value) {
@@ -1393,6 +1461,7 @@ async fn process_stdout_frame(
         return true;
     }
     update_runtime_state(runtime, &value);
+    manager.report_attention(project_id, &value);
     let request_timeout = extension_request_timeout(&value);
     if events.send(value).await.is_err() {
         return false;
@@ -1712,6 +1781,17 @@ async fn stop_runtime_process(runtime: Arc<ProjectRuntime>) -> AppResult<()> {
     Ok(())
 }
 
+/// Pi 0.99+ says what became of a prompt: `started` a run, `queued` it, or `handled` it at once
+/// (an extension command). Only a handled prompt (or an older Pi that does not say) can leave the
+/// session idle; for the others `get_state` may still report idle before the run is visible, and
+/// `agent_settled` ends the work.
+fn prompt_may_leave_session_idle(response: &Value) -> bool {
+    !matches!(
+        response.pointer("/data/disposition").and_then(Value::as_str),
+        Some("started" | "queued")
+    )
+}
+
 fn rpc_reports_session_idle(runtime: &ProjectRuntime, response: &Value) -> bool {
     if !rpc_state_is_idle(response) {
         return false;
@@ -1860,9 +1940,114 @@ mod tests {
 
     use super::{
         BoundedLfFramer, FramedLine, ProjectManager, is_high_frequency, is_unknown_command,
-        merge_event, normalize_windows_verbatim_path, object, same_session_path,
-        wait_for_rpc_response,
+        merge_event, normalize_windows_verbatim_path, object, prompt_may_leave_session_idle,
+        same_session_path, wait_for_rpc_response,
     };
+    use crate::projection;
+
+    const PI_080_PROMPT: &str = include_str!("../tests/fixtures/pi-rpc/pi-0.80.10-prompt.jsonl");
+    const PI_180_PROMPT: &str = include_str!("../tests/fixtures/pi-rpc/pi-1.8.0-prompt.jsonl");
+
+    /// What the reader forwards to the WebView for a recorded Pi stream: the prompt response, then
+    /// the events after hiding, projection and batching of adjacent high-frequency updates.
+    fn replay(recording: &str) -> (serde_json::Value, Vec<serde_json::Value>) {
+        let mut lines = recording.lines().map(|line| {
+            serde_json::from_str::<serde_json::Value>(line).expect("recorded JSON")
+        });
+        let response = lines.next().expect("prompt response");
+        let mut forwarded = Vec::new();
+        let mut pending = Vec::new();
+        for mut value in lines {
+            if projection::is_hidden_event(&value) {
+                continue;
+            }
+            projection::project_event(&mut value);
+            if is_high_frequency(&value) {
+                merge_event(&mut pending, value);
+            } else {
+                forwarded.append(&mut pending);
+                forwarded.push(value);
+            }
+        }
+        forwarded.append(&mut pending);
+        (response, forwarded)
+    }
+
+    fn streamed_text(events: &[serde_json::Value]) -> String {
+        events
+            .iter()
+            .filter(|event| {
+                event.pointer("/assistantMessageEvent/type").and_then(|kind| kind.as_str())
+                    == Some("text_delta")
+            })
+            .filter_map(|event| event.pointer("/assistantMessageEvent/delta")?.as_str())
+            .collect()
+    }
+
+    #[test]
+    fn replays_recorded_pi_0_80_and_1_8_streams_to_the_same_transcript() {
+        let (old_response, old_events) = replay(PI_080_PROMPT);
+        let (new_response, new_events) = replay(PI_180_PROMPT);
+
+        assert_eq!(old_response["id"], "p1");
+        assert_eq!(new_response["id"], "p1");
+        // 0.80 answers a prompt with no data; 1.8 says it started a run.
+        assert!(prompt_may_leave_session_idle(&old_response));
+        assert!(!prompt_may_leave_session_idle(&new_response));
+
+        for events in [&old_events, &new_events] {
+            assert_eq!(streamed_text(events), "Let me look.Hello world");
+            let roles = events
+                .iter()
+                .filter(|event| event["type"] == "message_start")
+                .map(|event| event["message"]["role"].as_str().unwrap_or_default())
+                .collect::<Vec<_>>();
+            // Pi 1.8's system prompt message never reaches the WebView.
+            assert_eq!(roles, ["user", "assistant", "toolResult", "assistant"]);
+            let tool_end = events
+                .iter()
+                .find(|event| event["type"] == "tool_execution_end")
+                .expect("tool end");
+            assert_eq!(tool_end["result"]["content"][0]["text"], "hi\n");
+            assert!(tool_end["result"].get("structuredContent").is_none());
+            let agent_end = events
+                .iter()
+                .find(|event| event["type"] == "agent_end")
+                .expect("agent end");
+            assert!(agent_end.get("messages").is_none());
+            assert_eq!(events.last().unwrap()["type"], "agent_settled");
+        }
+        // 1.8's message updates carry only deltas (and usage); batching still joins them.
+        assert!(
+            new_events
+                .iter()
+                .filter(|event| event["type"] == "message_update")
+                .all(|event| event.get("message").is_none())
+        );
+        assert_eq!(new_events.last().unwrap()["aborted"], false);
+        assert!(new_events.len() < PI_180_PROMPT.lines().count());
+    }
+
+    #[test]
+    fn only_started_or_queued_prompts_wait_for_agent_settled() {
+        for (disposition, may_be_idle) in [
+            (Some("started"), false),
+            (Some("queued"), false),
+            (Some("handled"), true),
+            (Some("future"), true),
+            (None, true),
+        ] {
+            let response = match disposition {
+                Some(disposition) => json!({"type":"response","command":"prompt","success":true,"data":{"disposition":disposition}}),
+                None => json!({"type":"response","command":"prompt","success":true}),
+            };
+            assert_eq!(
+                prompt_may_leave_session_idle(&response),
+                may_be_idle,
+                "{disposition:?}"
+            );
+        }
+    }
 
     #[test]
     fn normalizes_windows_verbatim_session_paths_for_the_frontend() {
@@ -1941,6 +2126,83 @@ mod tests {
 
         assert!(matches!(result, Err(AppError::Timeout)));
         assert!(pending.lock().await.is_empty());
+    }
+
+    /// A Pi 1.x prompt response says the prompt `started` a run. A `get_state` that still reports
+    /// idle (the run is not visible yet) must not mark the chat settled; a `handled` prompt may.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn trusts_the_pi_1x_prompt_disposition_over_a_stale_idle_state() {
+        let directory = tempfile::tempdir().unwrap();
+        let script = directory.path().join("fake-pi.ps1");
+        let executable = directory.path().join("fake-pi.cmd");
+        std::fs::write(
+            &script,
+            r#"$ErrorActionPreference = 'Stop'
+while (($line = [Console]::In.ReadLine()) -ne $null) {
+  if ([string]::IsNullOrWhiteSpace($line)) { continue }
+  $request = $line | ConvertFrom-Json
+  $data = @{
+    models = @()
+    commands = @()
+    messages = @()
+    sessionId = 'fake'
+    isStreaming = $false
+    isCompacting = $false
+    pendingMessageCount = 0
+  }
+  if ($request.type -eq 'prompt') {
+    $data = @{ disposition = $(if ($request.message -eq '/handled') { 'handled' } else { 'started' }) }
+  }
+  $response = [ordered]@{ type = 'response'; id = $request.id; command = $request.type; success = $true; data = $data }
+  [Console]::Out.WriteLine(($response | ConvertTo-Json -Compress -Depth 8))
+  [Console]::Out.Flush()
+}
+"#,
+        )
+        .unwrap();
+        std::fs::write(
+            &executable,
+            "@echo off\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File \"%~dp0fake-pi.ps1\" %*\r\n",
+        )
+        .unwrap();
+        let project = ProjectRecord {
+            id: "project".into(),
+            name: "Fake".into(),
+            path: directory.path().to_path_buf(),
+            trusted: false,
+            active_session: None,
+            created_at: String::new(),
+            last_opened_at: String::new(),
+        };
+        let config = Arc::new(ConfigStore::for_test(
+            directory.path().join("config.json"),
+            AppConfig {
+                settings: AppSettings {
+                    pi_path: Some(executable),
+                    ..AppSettings::default()
+                },
+                projects: vec![project],
+                ..AppConfig::default()
+            },
+        ));
+        let manager = ProjectManager::new(config, Arc::new(CredentialStore));
+        manager.start_project("project").await.unwrap();
+        let runtime = manager.active_runtime("project").await.unwrap();
+
+        manager
+            .send_prompt("project", "prompt", "/handled".into(), Vec::new())
+            .await
+            .unwrap();
+        assert!(runtime.settled.load(Ordering::Acquire));
+
+        manager
+            .send_prompt("project", "prompt", "start a run".into(), Vec::new())
+            .await
+            .unwrap();
+        assert!(!runtime.settled.load(Ordering::Acquire));
+
+        manager.stop_project("project").await.unwrap();
     }
 
     #[cfg(windows)]

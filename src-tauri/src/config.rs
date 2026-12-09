@@ -94,6 +94,7 @@ impl ConfigStore {
         for sessions in config.cached_session_summaries.values_mut() {
             *sessions = bounded_session_summaries(std::mem::take(sessions));
         }
+        config.accounts.prune(&project_ids);
 
         Ok(Self {
             path,
@@ -109,6 +110,14 @@ impl ConfigStore {
             config: RwLock::new(config),
             startup_warning: None,
         }
+    }
+
+    /// Directory that holds `config.json` and other app-owned runtime files.
+    pub fn directory(&self) -> PathBuf {
+        self.path
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_else(std::env::temp_dir)
     }
 
     pub fn startup_warning(&self) -> Option<String> {
@@ -130,6 +139,10 @@ impl ConfigStore {
             .iter()
             .find(|project| project.id == project_id)
             .cloned()
+    }
+
+    pub fn accounts(&self) -> crate::accounts::AccountsConfig {
+        self.config.read().accounts.clone()
     }
 
     pub fn cached_command_catalog(&self, project_id: &str) -> Option<Vec<Value>> {
@@ -173,6 +186,22 @@ impl ConfigStore {
             }
             if let Some(show) = patch.show_reasoning {
                 config.settings.show_reasoning = show;
+            }
+            if let Some(notify) = patch.notify_on_completion {
+                config.settings.notify_on_completion = notify;
+            }
+            if let Some(tray) = patch.minimize_to_tray {
+                config.settings.minimize_to_tray = tray;
+            }
+            if let Some(shortcut) = patch.quick_entry_shortcut {
+                let shortcut = shortcut.trim();
+                if shortcut.len() > 64 {
+                    return Err(AppError::Message("Shortcut is too long".into()));
+                }
+                config.settings.quick_entry_shortcut = shortcut.to_owned();
+            }
+            if let Some(shell) = patch.terminal_shell {
+                config.settings.terminal_shell = shell;
             }
             Ok(config.settings.clone())
         })
@@ -397,6 +426,10 @@ mod tests {
             pi_path: None,
             active_project_id: None,
             show_reasoning: None,
+            notify_on_completion: None,
+            minimize_to_tray: None,
+            quick_entry_shortcut: None,
+            terminal_shell: None,
         });
 
         assert!(result.is_err());

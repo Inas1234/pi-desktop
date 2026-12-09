@@ -3,7 +3,7 @@ import {
   Boxes,
   Check,
   Copy,
-  ExternalLink,
+  FileText,
   KeyRound,
   ShieldCheck,
   ShieldOff,
@@ -11,6 +11,9 @@ import {
 } from "lucide-react";
 import { useState } from "react";
 
+import { AccountsSettings } from "@/components/accounts-settings";
+import { ConnectorsSettings } from "@/components/connectors-settings";
+import { DesktopSettings } from "@/components/desktop-settings";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -20,6 +23,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { desktop } from "@/lib/bridge";
+import { runtimeHeadline, runtimeName } from "@/lib/runtime";
 import type { Theme } from "@/lib/types";
 import { appStore, useAppStore } from "@/stores/app-store";
 
@@ -93,6 +97,8 @@ export function SettingsDialog() {
             </div>
           </section>
 
+          <DesktopSettings settings={settings} />
+
           <section className="settings-section">
             <h3>Pi runtime</h3>
             <div className="runtime-report" data-ok={environment?.compatible}>
@@ -100,9 +106,7 @@ export function SettingsDialog() {
                 {environment?.compatible ? <Check size={14} /> : "!"}
               </span>
               <span>
-                <strong>
-                  {environment?.compatible ? `Pi ${environment.version}` : "Pi needs attention"}
-                </strong>
+                <strong>{runtimeHeadline(environment)}</strong>
                 <small>{environment?.message}</small>
                 <code>{environment?.path ?? "Not found on PATH"}</code>
               </span>
@@ -178,6 +182,21 @@ export function SettingsDialog() {
                   <Boxes size={14} /> Manage packages
                 </Button>
               </div>
+              <div className="setting-row">
+                <span>
+                  <strong>Project instructions</strong>
+                  <small>View and edit AGENTS.md and other context files Pi loads.</small>
+                </span>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    appStore.setSettingsOpen(false);
+                    appStore.setContextFilesOpen(true);
+                  }}
+                >
+                  <FileText size={14} /> Edit instructions
+                </Button>
+              </div>
               <Button
                 className="danger-text"
                 size="sm"
@@ -196,17 +215,18 @@ export function SettingsDialog() {
             </section>
           )}
 
+          <AccountsSettings />
+          <ConnectorsSettings />
+
           <section className="settings-section">
             <div className="settings-heading">
               <div>
                 <h3>Provider credentials</h3>
                 <p>
-                  Keys are stored in Windows Credential Manager and injected only into Pi processes.
+                  Keys used by the Pi default account. They are stored in Windows Credential Manager
+                  and injected only into Pi processes.
                 </p>
               </div>
-              <Button size="sm" variant="ghost" onClick={() => void desktop.openPiLogin()}>
-                <ExternalLink size={13} /> Pi login
-              </Button>
             </div>
             <div className="provider-list">
               {providers.map((provider) => (
@@ -284,7 +304,7 @@ export function SettingsDialog() {
             <div className="setting-row">
               <span>
                 <strong>Pi Desktop {__APP_VERSION__}</strong>
-                <small>Windows x64 · Pi 0.80.x protocol</small>
+                <small>Windows x64 · Pi 0.80.x and 1.0–1.8</small>
               </span>
               <Button
                 size="sm"
@@ -292,7 +312,7 @@ export function SettingsDialog() {
                 onClick={() => {
                   const diagnostics = [
                     `Pi Desktop ${__APP_VERSION__}`,
-                    `Pi ${environment?.version ?? "not found"}`,
+                    `Runtime: ${runtimeName(environment)} ${environment?.version ?? "not found"}`,
                     `Runtime status: ${environment?.status ?? "unknown"}`,
                     `Compatible: ${environment?.compatible ? "yes" : "no"}`,
                   ].join("\n");

@@ -204,6 +204,79 @@ pub fn load_message_page(
     })
 }
 
+/// Streams every entry on the active branch (in order) without materialising
+/// the whole session. Used by Markdown export.
+pub fn visit_active_entries(
+    path: &Path,
+    mut visit: impl FnMut(&Value) -> AppResult<()>,
+) -> AppResult<()> {
+    let path = fs::canonicalize(path)?;
+    let index = session_index(&path)?;
+    let mut file = File::open(&path)?;
+    let mut bytes = Vec::new();
+    for entry_index in &index.active_messages {
+        let entry = &index.entries[*entry_index];
+        file.seek(SeekFrom::Start(entry.offset))?;
+        bytes.clear();
+        bytes.resize(entry.length, 0);
+        file.read_exact(&mut bytes)?;
+        while bytes
+            .last()
+            .is_some_and(|byte| matches!(byte, b'\n' | b'\r'))
+        {
+            bytes.pop();
+        }
+        let Ok(value) = serde_json::from_slice::<Value>(&bytes) else {
+            continue;
+        };
+        if let Some(message) = project_transcript_entry(&value) {
+            visit(&message)?;
+        }
+    }
+    Ok(())
+}
+
+/// Renames a session that no Pi process currently has open by appending a
+/// `session_info` entry exactly as Pi's `appendSessionInfo` does: a child of the
+/// current leaf, so the active branch is unchanged.
+pub fn append_session_name(path: &Path, name: &str) -> AppResult<()> {
+    let path = fs::canonicalize(path)?;
+    let index = session_index(&path)?;
+    let parent_id = index.entries.last().map(|entry| entry.id.clone());
+    let id = loop {
+        let candidate = uuid::Uuid::new_v4().simple().to_string()[..8].to_owned();
+        if !index.entries.iter().any(|entry| entry.id == candidate) {
+            break candidate;
+        }
+    };
+    let entry = json!({
+        "type": "session_info",
+        "id": id,
+        "parentId": parent_id,
+        "timestamp": chrono::Utc::now().to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        "name": name,
+    });
+    let mut file = fs::OpenOptions::new().read(true).append(true).open(&path)?;
+    let length = file.metadata()?.len();
+    let mut line = Vec::new();
+    if length > 0 {
+        file.seek(SeekFrom::Start(length - 1))?;
+        let mut last = [0_u8; 1];
+        file.read_exact(&mut last)?;
+        if last[0] != b'\n' {
+            line.push(b'\n');
+        }
+    }
+    serde_json::to_writer(&mut line, &entry)?;
+    line.push(b'\n');
+    std::io::Write::write_all(&mut file, &line)?;
+    file.sync_data()?;
+    if let Some(indexes) = SESSION_INDEXES.get() {
+        indexes.write().remove(&path);
+    }
+    Ok(())
+}
+
 fn session_index(path: &Path) -> AppResult<Arc<SessionIndex>> {
     let metadata = fs::metadata(path)?;
     let modified = metadata.modified().ok();
@@ -312,9 +385,15 @@ fn build_index_with_limit(
     })
 }
 
+/// Entries the transcript shows. Everything else on the branch, including Pi 1.x's `usage` and
+/// `context_edit` entries, the system prompt it stores as a `system` message, and unknown future
+/// entry types, is skipped; `context_edit` changes only what the model sees, as in Pi's own UI.
 fn is_transcript_entry(value: &Value) -> bool {
     match value.get("type").and_then(Value::as_str) {
-        Some("message" | "branch_summary" | "compaction") => true,
+        Some("message") => value
+            .get("message")
+            .is_some_and(|message| !projection::is_hidden_message(message)),
+        Some("branch_summary" | "compaction") => true,
         Some("custom_message") => value.get("display").and_then(Value::as_bool) == Some(true),
         _ => false,
     }
@@ -322,7 +401,10 @@ fn is_transcript_entry(value: &Value) -> bool {
 
 fn project_transcript_entry(value: &Value) -> Option<Value> {
     match value.get("type").and_then(Value::as_str)? {
-        "message" => value.get("message").cloned(),
+        "message" => value
+            .get("message")
+            .filter(|message| !projection::is_hidden_message(message))
+            .cloned(),
         "custom_message" if value.get("display").and_then(Value::as_bool) == Some(true) => {
             Some(json!({
                 "role": "custom",
@@ -431,7 +513,10 @@ fn encode_project_path(path: &Path) -> String {
     format!("--{encoded}--")
 }
 
-fn read_summary(path: &Path, active_session: Option<&Path>) -> AppResult<SessionSummary> {
+pub(crate) fn read_summary(
+    path: &Path,
+    active_session: Option<&Path>,
+) -> AppResult<SessionSummary> {
     let file = File::open(path)?;
     let metadata = file.metadata()?;
     let mut reader = BufReader::new(file);
@@ -488,7 +573,11 @@ fn read_summary(path: &Path, active_session: Option<&Path>) -> AppResult<Session
                     .map(|value| truncate(value, 256))
                     .or(name);
             }
-            Some("message") => {
+            Some("message")
+                if value
+                    .get("message")
+                    .is_some_and(|message| !projection::is_hidden_message(message)) =>
+            {
                 message_count += 1;
                 if preview.is_none()
                     && value
@@ -520,7 +609,7 @@ fn read_summary(path: &Path, active_session: Option<&Path>) -> AppResult<Session
     })
 }
 
-fn extract_text(content: &Value) -> Option<String> {
+pub(crate) fn extract_text(content: &Value) -> Option<String> {
     if let Some(text) = content.as_str() {
         return Some(text.to_owned());
     }
@@ -534,7 +623,7 @@ fn extract_text(content: &Value) -> Option<String> {
     })
 }
 
-fn truncate(value: &str, max_chars: usize) -> String {
+pub(crate) fn truncate(value: &str, max_chars: usize) -> String {
     let mut chars = value.chars();
     let truncated = chars.by_ref().take(max_chars).collect::<String>();
     if chars.next().is_some() {
@@ -564,7 +653,40 @@ mod tests {
     use super::{
         MAX_CACHED_SESSION_INDEXES, SessionIndex, SessionIndexCache, build_index_with_limit,
         encode_project_path, load_message_page, read_summary, resolve_project_session_dir,
+        visit_active_entries,
     };
+
+    const PI_180_SESSION: &str = include_str!("../tests/fixtures/pi-rpc/pi-1.8.0-session.jsonl");
+
+    #[test]
+    fn reads_a_pi_1_8_session_without_its_system_prompt_or_context_entries() {
+        let mut file = NamedTempFile::new().unwrap();
+        file.write_all(PI_180_SESSION.as_bytes()).unwrap();
+
+        // The leaf is a `context_edit` child of a `usage` entry; the branch still resolves.
+        let page = load_message_page(file.path(), None, 200).unwrap();
+        let roles = page
+            .messages
+            .iter()
+            .map(|message| message["role"].as_str().unwrap_or_default())
+            .collect::<Vec<_>>();
+        assert_eq!(roles, ["user", "assistant", "toolResult", "assistant"]);
+        assert!(!page.has_older);
+        // `context_edit` only changes model context: the transcript keeps the user's message.
+        assert_eq!(page.messages[0]["content"][0]["text"], "read hello");
+
+        let summary = read_summary(file.path(), None).unwrap();
+        assert_eq!(summary.message_count, 4);
+        assert_eq!(summary.preview.as_deref(), Some("read hello"));
+
+        let mut exported = Vec::new();
+        visit_active_entries(file.path(), |message| {
+            exported.push(message["role"].as_str().unwrap_or_default().to_owned());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(exported, ["user", "assistant", "toolResult", "assistant"]);
+    }
 
     #[test]
     fn session_index_cache_evicts_the_oldest_entry() {
@@ -653,6 +775,43 @@ mod tests {
         assert_eq!(older.messages.len(), 1);
         assert_eq!(older.messages[0]["id"], "a");
         assert!(!older.has_older);
+    }
+
+    #[test]
+    fn appended_session_names_keep_the_active_branch() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, r#"{{"type":"session","id":"session-1"}}"#).unwrap();
+        writeln!(file, r#"{{"type":"message","id":"a","parentId":null,"message":{{"role":"user","content":"one"}}}}"#).unwrap();
+        write!(file, r#"{{"type":"message","id":"b","parentId":"a","message":{{"role":"assistant","content":"two"}}}}"#).unwrap();
+        file.flush().unwrap();
+
+        super::append_session_name(file.path(), "Renamed chat").unwrap();
+
+        let summary = read_summary(file.path(), None).unwrap();
+        assert_eq!(summary.name.as_deref(), Some("Renamed chat"));
+        let page = load_message_page(file.path(), None, 10).unwrap();
+        assert_eq!(page.messages.len(), 2);
+        assert_eq!(page.messages[1]["id"], "b");
+        let raw = std::fs::read_to_string(file.path()).unwrap();
+        let last: serde_json::Value = serde_json::from_str(raw.lines().last().unwrap()).unwrap();
+        assert_eq!(last["parentId"], "b");
+        assert_eq!(last["type"], "session_info");
+    }
+
+    #[test]
+    fn visits_only_active_branch_entries_in_order() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(file, r#"{{"type":"session","id":"session-1"}}"#).unwrap();
+        writeln!(file, r#"{{"type":"message","id":"a","parentId":null,"message":{{"role":"user","content":"one"}}}}"#).unwrap();
+        writeln!(file, r#"{{"type":"message","id":"old","parentId":"a","message":{{"role":"assistant","content":"old"}}}}"#).unwrap();
+        writeln!(file, r#"{{"type":"message","id":"b","parentId":"a","message":{{"role":"assistant","content":"two"}}}}"#).unwrap();
+        let mut seen = Vec::new();
+        super::visit_active_entries(file.path(), |message| {
+            seen.push(message["content"].as_str().unwrap_or_default().to_owned());
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(seen, vec!["one", "two"]);
     }
 
     #[test]

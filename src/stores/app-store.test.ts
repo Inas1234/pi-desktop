@@ -651,6 +651,106 @@ describe("Pi event reducer", () => {
     });
   });
 
+  it("keeps connector status out of the footer status and clears it on request", () => {
+    let current = emptyState();
+    const statusText = JSON.stringify({
+      version: 1,
+      mode: "client",
+      servers: [{ name: "files", state: "connected", toolCount: 1, tools: [{ name: "t" }] }],
+      warnings: [],
+    });
+    for (const [index, text] of [statusText, undefined].entries()) {
+      current = reduceEvent(current, {
+        seq: index + 1,
+        projectId: "project",
+        type: "pi_event",
+        event: {
+          type: "extension_ui_request",
+          id: `connectors-${index}`,
+          method: "setStatus",
+          statusKey: "pi-desktop.connectors",
+          statusText: text,
+        },
+      });
+      if (index === 0) {
+        expect(current.runtimes.project.connectors?.servers[0]).toMatchObject({
+          name: "files",
+          state: "connected",
+        });
+        expect(current.runtimes.project.status).toEqual({});
+      }
+    }
+    expect(current.runtimes.project.connectors).toBeNull();
+  });
+
+  it("surfaces failed assistant turns as a bounded error with a login hint for auth failures", () => {
+    let current = reduceEvent(emptyState(), {
+      seq: 1,
+      projectId: "project",
+      type: "pi_event",
+      event: { type: "message_start", message: { role: "assistant", content: [] } },
+    });
+    current = reduceEvent(current, {
+      seq: 2,
+      projectId: "project",
+      type: "pi_event",
+      event: {
+        type: "message_end",
+        message: {
+          role: "assistant",
+          content: [],
+          stopReason: "error",
+          errorMessage: "OAuth refresh failed for openai-codex",
+        },
+      },
+    });
+    expect(current.runtimes.project.messages).toHaveLength(1);
+    expect(current.runtimes.project.messages[0]).toMatchObject({
+      type: "message",
+      role: "assistant",
+      text: "",
+      complete: true,
+      error: "OAuth refresh failed for openai-codex",
+      errorHint: expect.stringContaining("/login"),
+    });
+
+    const withoutStart = reduceEvent(current, {
+      seq: 3,
+      projectId: "project",
+      type: "pi_event",
+      event: {
+        type: "message_end",
+        message: { role: "assistant", stopReason: "error", errorMessage: 429, timestamp: 7 },
+      },
+    });
+    expect(withoutStart.runtimes.project.messages).toHaveLength(2);
+    expect(withoutStart.runtimes.project.messages[1]).toMatchObject({
+      role: "assistant",
+      error: "The model request failed without details.",
+    });
+
+    const reloaded = normalizeMessages([
+      { id: "u", role: "user", content: "hi" },
+      {
+        id: "a",
+        role: "assistant",
+        content: [],
+        stopReason: "error",
+        errorMessage: `Provider exploded ${"x".repeat(10_000)}`,
+      },
+      { id: "b", role: "assistant", content: [], stopReason: "error" },
+      { id: "c", role: "assistant", content: [{ type: "text", text: "fine" }], stopReason: "stop" },
+    ]);
+    const failed = reloaded[1];
+    expect(failed).toMatchObject({ type: "message", role: "assistant", complete: true });
+    if (failed.type !== "message") throw new Error("expected message");
+    expect(failed.error?.startsWith("Provider exploded")).toBe(true);
+    expect(failed.error?.length).toBeLessThanOrEqual(2_001);
+    expect(failed.errorHint).toBeUndefined();
+    expect(reloaded[2]).toMatchObject({ error: "The model request failed without details." });
+    expect(reloaded[3]).not.toHaveProperty("error");
+  });
+
   it("queues extension dialogs and notifications while retaining widget placement and title", () => {
     let current = emptyState();
     const events = [

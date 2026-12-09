@@ -99,20 +99,25 @@ camel-case fields.
 src/
   app.tsx                  Shell, setup states, global shortcuts
   components/
+    changes-panel.tsx      Changed files and unified/split diffs (git or chat tool calls)
     composer.tsx           Input, queue behavior, slash autocomplete
     conversation.tsx       Virtualized transcript surface
     message-item.tsx       Assistant/user/reasoning rendering
     tool-card.tsx          Specialized and generic tool renderers
     sidebar.tsx            Projects and Pi sessions
+    dock.tsx               Right-side dock: Changes, Browser, Artifacts tabs
     extension-dialog.tsx   Pi extension UI requests
     settings-dialog.tsx    App, project, Pi, and credentials settings
   lib/bridge.ts            Tauri invoke/channel boundary
+  lib/changes.ts           Patch parsing, chat file attribution, syntax-light highlighting
   lib/slash-commands.ts    Desktop commands merged with Pi commands
   lib/types.ts             Shared frontend models
   stores/app-store.ts      External store and event reducer
+  stores/dock-store.ts     Which dock tab is showing, and the dock width
   styles.css               Tokens and all application CSS
 
 src-tauri/src/
+  changes.rs               Git status/diff via the user's git, bounds, recoverable discard
   commands.rs              Tauri command surface
   config.rs                Atomic non-secret app configuration
   credentials.rs           Windows Credential Manager
@@ -180,7 +185,12 @@ only processes started by the current task; never kill every process listening o
 The UI is deliberately terminal-esque, not decorative.
 
 - Use the shared variables at the top of `src/styles.css`.
+- Follow `docs/design-motion.md` for motion tokens, shared keyframes, exit animations, focus rings,
+  and loading states before adding a panel, dialog, or popover.
 - Preserve the monochrome canvas/surface hierarchy.
+- Text colours meet WCAG AA in both themes: `--faint` and the status colours reach 4.5:1 on every
+  surface, `--muted` reaches 7:1 on the canvas. Do not lighten them, dim text with `opacity`, or
+  use `--border` as a text colour.
 - Reserve blue, green, yellow, and red for semantic information, success, warning, and failure.
 - Use hairline borders, compact radii, and no drop shadows or gradients.
 - Prefer spacing and typography for hierarchy instead of nested cards.
@@ -270,8 +280,23 @@ than depending on the user's providers or credentials.
 ## Scope discipline
 
 V1 intentionally excludes an embedded editor/terminal, file explorer, package management, complete
-tree/fork/clone parity, exports, and a dedicated changes panel. Do not expand into these areas unless
-the task explicitly requests it and the architecture/performance cost is understood.
+tree/fork/clone parity, and exports. Do not expand into these areas unless the task explicitly
+requests it and the architecture/performance cost is understood.
+
+The changes panel is in scope with these constraints:
+
+- Rust reads git state by running the user's `git` with fixed arguments (`--literal-pathspecs`,
+  `--` before paths, `core.fsmonitor=false`, `--no-ext-diff`, `--no-textconv`,
+  `GIT_OPTIONAL_LOCKS=0`). Do not add libgit2 or a file watcher.
+- Validate every WebView-supplied path in `changes.rs` (relative, no `..`, no drive or stream
+  syntax, not under `.git`, resolves inside the project) before reading, opening, or discarding.
+- Keep the per-file (512 KB / 20,000 lines) and list (1,000 files, 2 MB of git output) bounds, and
+  load diffs one file at a time.
+- Refresh only on open, on completion of a non-read-only tool, on settle, or on demand. Nothing may
+  run while the panel is closed.
+- Discard must stay recoverable: move content to the Recycle Bin, then restore from `HEAD` or
+  unstage. Never `reset --hard`, `clean`, or delete outright.
+- Never shell-open file types Windows executes (`.js`, `.bat`, `.ps1`, …); use an editor instead.
 
 Preserve unrelated user changes. Do not run destructive Git or filesystem commands to make a patch
 easier. Generated artifacts should not be hand-edited.

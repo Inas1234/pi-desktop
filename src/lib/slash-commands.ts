@@ -26,6 +26,26 @@ export const DESKTOP_SLASH_COMMANDS: readonly PiCommand[] = [
     description: "Install and manage Pi packages",
     source: "desktop",
   },
+  {
+    name: "export",
+    description: "Export this chat to Markdown",
+    source: "desktop",
+  },
+  {
+    name: "instructions",
+    description: "View and edit AGENTS.md and other Pi context files",
+    source: "desktop",
+  },
+  {
+    name: "shortcuts",
+    description: "Show keyboard shortcuts",
+    source: "desktop",
+  },
+  {
+    name: "browser",
+    description: "Open or close the built-in browser",
+    source: "desktop",
+  },
 ];
 
 export function matchingSlashCommands(

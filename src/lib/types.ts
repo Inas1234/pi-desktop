@@ -7,6 +7,12 @@ export interface AppSettings {
   piPath: string | null;
   activeProjectId: string | null;
   showReasoning: boolean;
+  /** Rust always sends these; optional so older fixtures and payloads stay valid. */
+  notifyOnCompletion?: boolean;
+  minimizeToTray?: boolean;
+  quickEntryShortcut?: string;
+  /** Default shell for new terminal tabs. Older configs omit it. */
+  terminalShell?: TerminalShell;
 }
 
 export interface ProjectRecord {
@@ -21,6 +27,8 @@ export interface ProjectRecord {
 
 export interface PiEnvironmentReport {
   status: string;
+  /** `pi` or `oh-my-pi`; absent from older backends. */
+  runtime?: string;
   path: string | null;
   version: string | null;
   compatible: boolean;
@@ -45,6 +53,7 @@ export interface BootstrapState {
   dismissedNotificationKeys: string[];
   cachedCommandCatalogs: Record<string, PiCommand[]>;
   cachedSessionSummaries: Record<string, SessionSummary[]>;
+  chatMarks?: Record<string, ChatMarks>;
   startupWarning: string | null;
 }
 
@@ -119,6 +128,10 @@ export interface MessageItem {
   reasoning: string;
   complete: boolean;
   timestamp?: number | string;
+  /** Bounded, untrusted provider error for a turn Pi stopped with `stopReason: "error"`. */
+  error?: string;
+  /** Recovery hint shown with `error`, such as running /login after an auth failure. */
+  errorHint?: string;
 }
 
 export interface ToolItem {
@@ -223,12 +236,10 @@ export interface PiPackageRecord {
 }
 
 export type PackageCatalogType = "" | "extension" | "skill" | "theme" | "prompt";
-export type PackageCatalogSort = "downloads" | "recent" | "name";
 
 export interface PackageCatalogQuery {
   name?: string | null;
   packageType?: PackageCatalogType | null;
-  sort?: PackageCatalogSort | null;
   page?: number | null;
 }
 
@@ -253,7 +264,28 @@ export interface PackageCatalogPage {
   to: number;
 }
 
-export type PackageOperationKind = "install" | "remove" | "update" | "update_all";
+export type PackageOperationKind =
+  | "install"
+  | "remove"
+  | "update"
+  | "update_all"
+  /** `pi update --models`. */
+  | "refresh_models"
+  /** Reinstall Pi at the exact version in `source`; Rust re-checks it is supported. */
+  | "update_pi";
+
+/** `check_pi_update`: the installed Pi CLI against npm, fetched only on request. */
+export interface PiUpdateReport {
+  installed: string | null;
+  latest: string | null;
+  latestCompatible: string | null;
+  /** e.g. "0.80.x and 1.0–1.8": the Pi releases this build drives, ready to show. */
+  supportedSeries: string;
+  updateAvailable: boolean;
+  /** npm's latest when it is past the supported series and needs a newer Pi Desktop. */
+  newerUnsupported: string | null;
+  canUpdate: boolean;
+}
 
 export interface PackageOperationRequest {
   kind: PackageOperationKind;
@@ -278,6 +310,41 @@ export interface PackageOperationResult {
   packages: PiPackageRecord[];
   restartedProjectIds: string[];
   warnings: string[];
+}
+
+export type ChangeStatus =
+  | "modified"
+  | "added"
+  | "deleted"
+  | "untracked"
+  | "conflicted"
+  | "typechange";
+
+export interface ChangedFile {
+  path: string;
+  status: ChangeStatus;
+  added: number | null;
+  removed: number | null;
+  binary: boolean;
+}
+
+export interface ChangesReport {
+  source: "git" | "none";
+  repoRoot: string | null;
+  files: ChangedFile[];
+  truncated: boolean;
+  message: string | null;
+}
+
+export interface FileDiff {
+  path: string;
+  status: ChangeStatus | null;
+  binary: boolean;
+  tooLarge: boolean;
+  patch: string | null;
+  added: number;
+  removed: number;
+  message: string | null;
 }
 
 export interface ProjectRuntime {
@@ -306,6 +373,7 @@ export interface ProjectRuntime {
   composerText: string | null;
   notifications: ExtensionNotification[];
   status: Record<string, string>;
+  connectors: ConnectorRuntimeStatus | null;
   widgets: Record<string, ExtensionWidget>;
   extensionTitle: string | null;
   warning: string | null;
@@ -327,4 +395,249 @@ export interface AppStoreState {
   commandPaletteOpen: boolean;
   packagesOpen: boolean;
   lastEventSeq: number;
+  /** Quality-of-life state; optional so existing state fixtures stay valid. */
+  chatMarks?: Record<string, ChatMarks>;
+  shortcutsOpen?: boolean;
+  contextFilesOpen?: boolean;
+  notice?: string | null;
 }
+
+/** Desktop-only pin/archive marks keyed by session file path. */
+export interface ChatMarks {
+  pinned: string[];
+  archived: string[];
+}
+
+export interface ForkRequest {
+  entryId?: string | null;
+  text?: string | null;
+  userIndexFromEnd?: number | null;
+  cloneCurrent?: boolean;
+}
+
+export interface ForkOutcome {
+  cancelled: boolean;
+  text: string | null;
+}
+
+export interface SessionSearchHit {
+  id: string;
+  path: string;
+  name: string | null;
+  preview: string | null;
+  snippet: string;
+  matchCount: number;
+  updatedAt: string;
+}
+
+export interface SessionSearchPage {
+  hits: SessionSearchHit[];
+  nextCursor: number | null;
+}
+
+export interface FileMention {
+  path: string;
+  isDir: boolean;
+}
+
+export interface ContextFile {
+  path: string;
+  label: string;
+  scope: "project" | "parent" | "global";
+  exists: boolean;
+}
+
+// Account profiles (several credentials per provider, chosen per project).
+export type AccountKind = "pi_default" | "api_key" | "pi_login";
+export type AccountStatus = "ready" | "signed_in" | "expired" | "missing";
+
+export interface AccountView {
+  id: string;
+  label: string;
+  provider: string | null;
+  providerName: string | null;
+  kind: AccountKind;
+  status: AccountStatus;
+  statusDetail: string | null;
+  lastModel: string | null;
+  loginCommand: string | null;
+}
+
+export interface ProviderOption {
+  id: string;
+  name: string;
+}
+
+export interface AccountsState {
+  accounts: AccountView[];
+  defaultAccountId: string;
+  projectAccounts: Record<string, string>;
+  loginProviders: ProviderOption[];
+  keyProviders: ProviderOption[];
+}
+
+/** Events from Pi's sign-in, run without a console window (`start_account_login`). */
+export type LoginPromptKind = "text" | "secret" | "select" | "manual_code";
+
+export interface LoginPromptOption {
+  id: string;
+  label: string;
+  description: string | null;
+}
+
+export interface LoginLink {
+  url: string;
+  label: string | null;
+}
+
+export type LoginEvent =
+  | { type: "info"; message: string; links: LoginLink[] }
+  | { type: "auth_url"; url: string; instructions: string | null }
+  | { type: "device_code"; userCode: string; verificationUri: string }
+  | { type: "progress"; message: string }
+  | {
+      type: "prompt";
+      id: number;
+      kind: LoginPromptKind;
+      message: string;
+      placeholder: string | null;
+      options: LoginPromptOption[];
+    }
+  | { type: "prompt_cancelled"; id: number };
+
+export interface NewAccountRequest {
+  label: string;
+  provider: string;
+  kind: Exclude<AccountKind, "pi_default">;
+}
+
+export type ConnectorTransport = "stdio" | "http";
+export type ConnectorExposure = "direct" | "deferred" | "codemode" | "hidden";
+
+/** Non-secret connector settings; env and header values live in Credential Manager. */
+export interface ConnectorRecord {
+  id: string;
+  name: string;
+  enabled: boolean;
+  transport: ConnectorTransport;
+  command: string | null;
+  args: string[];
+  cwd: string | null;
+  url: string | null;
+  envKeys: string[];
+  headerKeys: string[];
+  timeoutSeconds: number | null;
+  exposure: ConnectorExposure | null;
+  description: string | null;
+}
+
+/** `value: null` keeps the secret already stored for an existing connector. */
+export interface ConnectorSecretInput {
+  key: string;
+  value: string | null;
+}
+
+export interface ConnectorInput {
+  id: string | null;
+  name: string;
+  enabled: boolean;
+  transport: ConnectorTransport;
+  command: string | null;
+  args: string[];
+  cwd: string | null;
+  url: string | null;
+  env: ConnectorSecretInput[];
+  headers: ConnectorSecretInput[];
+  timeoutSeconds: number | null;
+  exposure: ConnectorExposure | null;
+  description: string | null;
+}
+
+export interface ConnectorChangeResult {
+  connectors: ConnectorRecord[];
+  restartedProjectIds: string[];
+  warnings: string[];
+}
+
+export type ConnectorServerState = "connecting" | "connected" | "error" | "disabled" | "registered";
+
+export interface ConnectorRuntimeServer {
+  name: string;
+  state: ConnectorServerState;
+  error: string | null;
+  tools: { name: string; description: string | null }[];
+  toolCount: number;
+}
+
+/** Live status reported by the bundled connectors extension inside a Pi process. */
+export interface ConnectorRuntimeStatus {
+  mode: "client" | "pi";
+  servers: ConnectorRuntimeServer[];
+  warnings: string[];
+}
+
+// Embedded terminal
+
+export type TerminalShell = "powershell" | "pwsh" | "cmd" | "gitBash";
+
+export interface TerminalShellOption {
+  id: TerminalShell;
+  label: string;
+  available: boolean;
+}
+
+export interface TerminalInfo {
+  id: string;
+  projectId: string;
+  shell: TerminalShell;
+  title: string;
+  cwd: string;
+}
+
+export type TerminalEvent =
+  | { type: "output"; data: string }
+  | { type: "exit"; code: number | null };
+
+// ---- Built-in browser -------------------------------------------------------
+
+export interface BrowserBounds {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface BrowserTab {
+  id: string;
+  url: string;
+  title: string;
+  loading: boolean;
+}
+
+export interface BrowserSnapshot {
+  tabs: BrowserTab[];
+  activeTabId: string | null;
+}
+
+export type BrowserEvent =
+  | { type: "state"; snapshot: BrowserSnapshot }
+  | {
+      type: "agent";
+      active: boolean;
+      action: string;
+      detail: string | null;
+      client: string | null;
+    }
+  | { type: "notice"; message: string };
+
+export type BrowserUiCommand =
+  | { type: "navigate"; url: string; tabId?: string | null }
+  | { type: "new_tab"; url?: string | null }
+  | { type: "select_tab"; tabId: string }
+  | { type: "close_tab"; tabId: string }
+  | { type: "back" }
+  | { type: "forward" }
+  | { type: "reload" }
+  | { type: "stop" }
+  | { type: "set_bounds"; bounds: BrowserBounds; visible: boolean }
+  | { type: "close_all" };

@@ -1,18 +1,28 @@
+import { isTauri } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
-import { AlertTriangle, FolderOpen, LoaderCircle, RefreshCw, Settings } from "lucide-react";
+import { AlertTriangle, FolderOpen, Info, LoaderCircle, RefreshCw, Settings } from "lucide-react";
 import { LazyMotion, MotionConfig } from "motion/react";
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 
+import { ArtifactsHost } from "@/components/artifacts-host";
 import { Composer } from "@/components/composer";
 import { Conversation } from "@/components/conversation";
+import { Dock } from "@/components/dock";
 import { ExtensionDialog } from "@/components/extension-dialog";
 import { PiMark } from "@/components/pi-mark";
 import { Sidebar } from "@/components/sidebar";
 import { TitleBar } from "@/components/title-bar";
 import { Button } from "@/components/ui/button";
+import { ExitPresence } from "@/components/ui/exit-presence";
 import { WorkspaceHeader } from "@/components/workspace-header";
 import { desktop } from "@/lib/bridge";
+import { glideWorkspace } from "@/lib/motion";
+import { setupHeadline } from "@/lib/runtime";
 import { appStore, useAppStore } from "@/stores/app-store";
+import { browserStore } from "@/stores/browser-store";
+import { handleDockShortcut, useDockStore } from "@/stores/dock-store";
+import { terminalStore, useTerminalStore } from "@/stores/terminal-store";
 
 const SettingsDialog = lazy(() =>
   import("@/components/settings-dialog").then((module) => ({ default: module.SettingsDialog })),
@@ -20,6 +30,15 @@ const SettingsDialog = lazy(() =>
 const CommandPalette = lazy(() =>
   import("@/components/command-palette").then((module) => ({ default: module.CommandPalette })),
 );
+const ShortcutHelp = lazy(() =>
+  import("@/components/shortcut-help").then((module) => ({ default: module.ShortcutHelp })),
+);
+const ContextFilesDialog = lazy(() =>
+  import("@/components/context-files-dialog").then((module) => ({
+    default: module.ContextFilesDialog,
+  })),
+);
+const TerminalPanel = lazy(() => import("@/components/terminal-panel"));
 const PackageManagerDialog = lazy(() =>
   import("@/components/package-manager-dialog").then((module) => ({
     default: module.PackageManagerDialog,
@@ -29,11 +48,28 @@ const PackageManagerDialog = lazy(() =>
 export default function App() {
   const snapshot = useAppStore((value) => value);
   const [quickPath, setQuickPath] = useState<string | null>(null);
+  const terminalMounted = useTerminalStore((value) => value.mounted);
+  const dockOpen = useDockStore((value) => value.open);
   const project = snapshot.projects.find((item) => item.id === snapshot.activeProjectId);
   const runtime = project ? snapshot.runtimes[project.id] : undefined;
+  // The Changes and Artifacts tabs need a project Pi can run in; the Browser tab does not.
+  const usable =
+    snapshot.environment?.compatible && project && runtime ? { project, runtime } : null;
+  const workspaceRef = useRef<HTMLElement>(null);
+  const shownSidebarOpen = useRef<boolean | null>(null);
+
+  useLayoutEffect(() => {
+    if (snapshot.loading) return;
+    const previous = shownSidebarOpen.current;
+    shownSidebarOpen.current = snapshot.sidebarOpen;
+    if (previous !== null && previous !== snapshot.sidebarOpen) {
+      glideWorkspace(workspaceRef.current, snapshot.sidebarOpen);
+    }
+  }, [snapshot.loading, snapshot.sidebarOpen]);
 
   useEffect(() => {
     void appStore.initialize();
+    void browserStore.connect();
   }, []);
 
   useEffect(() => {
@@ -42,6 +78,7 @@ export default function App() {
 
   useEffect(() => {
     function shortcut(event: KeyboardEvent) {
+      if (handleDockShortcut(event)) return;
       if (event.ctrlKey && event.key.toLowerCase() === "b") {
         event.preventDefault();
         void appStore.toggleSidebar();
@@ -50,13 +87,63 @@ export default function App() {
         event.preventDefault();
         appStore.setCommandPaletteOpen(true);
       }
+      if (event.ctrlKey && event.code === "Backquote") {
+        event.preventDefault();
+        terminalStore.toggle(appStore.getSnapshot().activeProjectId);
+      }
       if (event.ctrlKey && event.key.toLowerCase() === "l") {
         event.preventDefault();
         window.dispatchEvent(new Event("pi:model-picker"));
       }
+      if (event.ctrlKey && !event.shiftKey && event.key.toLowerCase() === "n") {
+        event.preventDefault();
+        const projectId = appStore.getSnapshot().activeProjectId;
+        if (projectId) void appStore.newSession(projectId);
+      }
+      if (event.ctrlKey && event.key === "/") {
+        event.preventDefault();
+        appStore.setShortcutsOpen(!appStore.getSnapshot().shortcutsOpen);
+      }
+      if (event.ctrlKey && event.key === ",") {
+        event.preventDefault();
+        appStore.setSettingsOpen(true);
+      }
+      if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "f") {
+        event.preventDefault();
+        window.dispatchEvent(new Event("pi:search-chats"));
+      }
     }
     window.addEventListener("keydown", shortcut);
     return () => window.removeEventListener("keydown", shortcut);
+  }, []);
+
+  // Events from the tray menu and the global quick-entry window.
+  useEffect(() => {
+    if (!isTauri()) return;
+    const stops: Array<() => void> = [];
+    let disposed = false;
+    const keep = (stop: () => void) => {
+      if (disposed) stop();
+      else stops.push(stop);
+    };
+    void listen<{ text: string; newChat: boolean }>("quick-entry", (event) => {
+      void appStore.quickEntry(event.payload.text, event.payload.newChat);
+    })
+      .then(keep)
+      .catch(() => undefined);
+    void listen<{ action: string }>("desktop-action", (event) => {
+      const projectId = appStore.getSnapshot().activeProjectId;
+      if (event.payload.action === "new-chat" && projectId) {
+        void appStore.newSession(projectId);
+        window.dispatchEvent(new Event("pi:focus-composer"));
+      }
+    })
+      .then(keep)
+      .catch(() => undefined);
+    return () => {
+      disposed = true;
+      for (const stop of stops) stop();
+    };
   }, []);
 
   async function chooseFirstProject() {
@@ -84,11 +171,11 @@ export default function App() {
           <TitleBar />
           <div className="app-body">
             <Sidebar />
-            <main className="workspace">
+            <main className="workspace" ref={workspaceRef}>
               {!snapshot.environment?.compatible ? (
                 <div className="setup-state">
                   <span className="setup-marker">[!]</span>
-                  <h1>pi runtime not found</h1>
+                  <h1>{setupHeadline(snapshot.environment)}</h1>
                   <p>{snapshot.environment?.message ?? "Pi could not be diagnosed."}</p>
                   <code>pnpm add -g @earendil-works/pi-coding-agent</code>
                   <div>
@@ -151,6 +238,7 @@ export default function App() {
                     </div>
                   )}
                   <Conversation
+                    key={project.id}
                     project={project}
                     runtime={runtime}
                     showReasoning={snapshot.settings.showReasoning}
@@ -162,12 +250,26 @@ export default function App() {
                   />
                 </>
               )}
+              {terminalMounted && (
+                <Suspense fallback={null}>
+                  <TerminalPanel />
+                </Suspense>
+              )}
             </main>
+            {usable && <ArtifactsHost project={usable.project} runtime={usable.runtime} />}
+            {dockOpen && <Dock project={usable?.project} runtime={usable?.runtime} />}
           </div>
           {snapshot.error && (
             <button type="button" className="app-toast error" onClick={() => appStore.clearError()}>
               <AlertTriangle size={14} />
               <span>{snapshot.error}</span>
+              <small>Dismiss</small>
+            </button>
+          )}
+          {snapshot.notice && (
+            <button type="button" className="app-toast info" onClick={() => appStore.clearNotice()}>
+              <Info size={14} aria-hidden />
+              <span>{snapshot.notice}</span>
               <small>Dismiss</small>
             </button>
           )}
@@ -182,9 +284,25 @@ export default function App() {
             </button>
           )}
           <Suspense fallback={null}>
-            {snapshot.settingsOpen && <SettingsDialog />}
-            {snapshot.commandPaletteOpen && <CommandPalette />}
-            {snapshot.packagesOpen && project && <PackageManagerDialog project={project} />}
+            <ExitPresence open={snapshot.settingsOpen}>
+              <SettingsDialog />
+            </ExitPresence>
+            <ExitPresence open={snapshot.commandPaletteOpen}>
+              <CommandPalette />
+            </ExitPresence>
+            {project && (
+              <ExitPresence open={snapshot.packagesOpen}>
+                <PackageManagerDialog project={project} />
+              </ExitPresence>
+            )}
+            <ExitPresence open={Boolean(snapshot.shortcutsOpen)}>
+              <ShortcutHelp />
+            </ExitPresence>
+            {project && (
+              <ExitPresence open={Boolean(snapshot.contextFilesOpen)}>
+                <ContextFilesDialog project={project} />
+              </ExitPresence>
+            )}
           </Suspense>
         </div>
       </MotionConfig>

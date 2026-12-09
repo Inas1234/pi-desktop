@@ -5,23 +5,27 @@ use tauri::{State, ipc::Channel};
 use uuid::Uuid;
 
 use crate::{
-    credentials::pi_agent_dir,
-    diagnostics::resolve_pi,
+    changes::{self, ChangesReport, FileDiff},
+    connectors::{ConnectorChangeResult, ConnectorInput, ConnectorManager, ConnectorRecord},
     error::{AppError, AppResult},
     manager::ProjectManager,
     models::{
         AppEvent, AppSettings, BootstrapState, PackageCatalogPage, PackageCatalogQuery,
         PackageOperationRequest, PackageOperationResult, PackageProgress, PackageScope,
-        PiEnvironmentReport, PiPackageRecord, ProjectRecord, PromptImage, ProviderCredentialStatus,
-        SessionPage, SessionSummary, SettingsPatch,
+        PiEnvironmentReport, PiPackageRecord, PiUpdateReport, ProjectRecord, PromptImage,
+        ProviderCredentialStatus, SessionPage, SessionSummary, SettingsPatch, TerminalEvent,
+        TerminalInfo, TerminalShell, TerminalShellOption,
     },
     packages::PiPackageManager,
     sessions,
+    terminal::{self, EventSink, TerminalManager},
 };
 
 pub struct AppState {
     pub manager: Arc<ProjectManager>,
     pub packages: Arc<PiPackageManager>,
+    pub connectors: Arc<ConnectorManager>,
+    pub terminals: Arc<TerminalManager>,
 }
 
 #[tauri::command]
@@ -30,6 +34,11 @@ pub async fn initialize(
     state: State<'_, AppState>,
 ) -> AppResult<BootstrapState> {
     state.manager.set_channel(on_event);
+    // A (re)loaded WebView has no terminal tabs; don't leave orphaned shells.
+    let terminals = state.terminals.clone();
+    tokio::task::spawn_blocking(move || terminals.close_all())
+        .await
+        .map_err(|error| AppError::Message(format!("Terminal cleanup failed: {error}")))?;
     let config = state.manager.config.snapshot();
     Ok(BootstrapState {
         settings: config.settings,
@@ -42,6 +51,7 @@ pub async fn initialize(
         dismissed_notification_keys: config.dismissed_notification_keys,
         cached_command_catalogs: config.cached_command_catalogs,
         cached_session_summaries: config.cached_session_summaries,
+        chat_marks: config.chat_marks,
         startup_warning: state.manager.config.startup_warning(),
     })
 }
@@ -100,11 +110,18 @@ pub async fn add_project(
 #[tauri::command]
 pub async fn remove_project(project_id: String, state: State<'_, AppState>) -> AppResult<()> {
     state.manager.stop_project(&project_id).await?;
+    crate::chat_marks::forget_project(&state.manager.config, &project_id);
+    let terminals = state.terminals.clone();
+    let terminal_project = project_id.clone();
+    tokio::task::spawn_blocking(move || terminals.close_project(&terminal_project))
+        .await
+        .map_err(|error| AppError::Message(format!("Terminal cleanup failed: {error}")))?;
     state.manager.config.mutate(|config| {
         let original = config.projects.len();
         config.projects.retain(|project| project.id != project_id);
         config.cached_command_catalogs.remove(&project_id);
         config.cached_session_summaries.remove(&project_id);
+        config.accounts.project_accounts.remove(&project_id);
         if original == config.projects.len() {
             return Err(AppError::ProjectNotFound);
         }
@@ -220,9 +237,12 @@ pub async fn trash_session(
             "Switch sessions before deleting the active session".into(),
         ));
     }
+    let marked_path = session_path.to_string_lossy().into_owned();
     tokio::task::spawn_blocking(move || sessions::trash_session(&project, &session_path))
         .await
-        .map_err(|error| AppError::Message(format!("Unable to delete session: {error}")))?
+        .map_err(|error| AppError::Message(format!("Unable to delete session: {error}")))??;
+    crate::chat_marks::forget_session(&state.manager.config, &project_id, &marked_path);
+    Ok(())
 }
 
 #[tauri::command]
@@ -316,8 +336,15 @@ pub async fn set_model(
 ) -> AppResult<()> {
     state
         .manager
-        .set_model(&project_id, provider, model_id)
-        .await
+        .set_model(&project_id, provider.clone(), model_id.clone())
+        .await?;
+    crate::account_commands::remember_model(
+        &state.manager.config,
+        &project_id,
+        &provider,
+        &model_id,
+    );
+    Ok(())
 }
 
 #[tauri::command]
@@ -379,12 +406,24 @@ pub fn get_settings(state: State<'_, AppState>) -> AppSettings {
 }
 
 #[tauri::command]
-pub async fn update_settings(
+pub async fn update_settings<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     patch: SettingsPatch,
     state: State<'_, AppState>,
 ) -> AppResult<AppSettings> {
     let restart_running = patch.pi_path.is_some();
+    #[cfg(feature = "desktop")]
+    if let Some(shortcut) = patch.quick_entry_shortcut.as_deref() {
+        crate::desktop_shell::validate_shortcut(shortcut)?;
+    }
+    let shortcut_changed = patch.quick_entry_shortcut.is_some();
     let settings = state.manager.config.update_settings(patch)?;
+    #[cfg(feature = "desktop")]
+    if shortcut_changed {
+        crate::desktop_shell::apply_settings(&app, &settings)?;
+    }
+    #[cfg(not(feature = "desktop"))]
+    let _ = (app, shortcut_changed);
     if restart_running {
         state.manager.restart_running_projects().await;
     }
@@ -394,42 +433,6 @@ pub async fn update_settings(
 #[tauri::command]
 pub fn dismiss_notification(key: String, state: State<'_, AppState>) -> AppResult<()> {
     state.manager.config.dismiss_notification(key)
-}
-
-#[tauri::command]
-pub fn open_pi_login(state: State<'_, AppState>) -> AppResult<()> {
-    let pi = resolve_pi(state.manager.config.settings().pi_path)
-        .ok_or_else(|| AppError::Message("Pi is not installed".into()))?;
-    let working_directory = pi_agent_dir();
-    #[cfg(windows)]
-    {
-        if let Ok(terminal) = which::which("wt.exe") {
-            std::process::Command::new(terminal)
-                .arg("-d")
-                .arg(&working_directory)
-                .arg(pi)
-                .env("PI_SKIP_VERSION_CHECK", "1")
-                .env("PI_TELEMETRY", "0")
-                .spawn()?;
-            return Ok(());
-        }
-        std::process::Command::new("cmd.exe")
-            .arg("/D")
-            .arg("/K")
-            .arg(pi)
-            .current_dir(working_directory)
-            .env("PI_SKIP_VERSION_CHECK", "1")
-            .env("PI_TELEMETRY", "0")
-            .spawn()?;
-        Ok(())
-    }
-    #[cfg(not(windows))]
-    {
-        let _ = (pi, working_directory);
-        Err(AppError::Message(
-            "External login terminal is implemented for Windows in v1".into(),
-        ))
-    }
 }
 
 #[tauri::command]
@@ -446,6 +449,12 @@ pub async fn browse_pi_package_catalog(
     state: State<'_, AppState>,
 ) -> AppResult<PackageCatalogPage> {
     state.packages.browse_catalog(query).await
+}
+
+/// Compares the installed Pi CLI with npm. Only runs when the user checks.
+#[tauri::command]
+pub async fn check_pi_update(state: State<'_, AppState>) -> AppResult<PiUpdateReport> {
+    state.packages.check_pi_update().await
 }
 
 #[tauri::command]
@@ -489,8 +498,225 @@ pub fn open_pi_package_config(
     state.packages.open_config(&project_id, scope)
 }
 
+// --- Changes panel -----------------------------------------------------------------------------
+
+fn project_path(state: &State<'_, AppState>, project_id: &str) -> AppResult<PathBuf> {
+    state
+        .manager
+        .config
+        .project(project_id)
+        .map(|project| project.path)
+        .ok_or(AppError::ProjectNotFound)
+}
+
+#[tauri::command]
+pub async fn list_changes(
+    project_id: String,
+    state: State<'_, AppState>,
+) -> AppResult<ChangesReport> {
+    let path = project_path(&state, &project_id)?;
+    changes::list_changes(&path).await
+}
+
+#[tauri::command]
+pub async fn file_diff(
+    project_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> AppResult<FileDiff> {
+    let project = project_path(&state, &project_id)?;
+    changes::file_diff(&project, &path).await
+}
+
+#[tauri::command]
+pub async fn discard_file_change(
+    project_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    let project = project_path(&state, &project_id)?;
+    changes::discard_file(&project, &path).await
+}
+
+#[tauri::command]
+pub fn open_changed_file(
+    project_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    let project = project_path(&state, &project_id)?;
+    let target = changes::resolve_existing_file(&project, &path)?;
+    // Prefer VS Code when it is installed; otherwise use the default association, except for
+    // types Windows would execute instead of open, which go to Notepad.
+    if let Ok(code) = which::which("code") {
+        crate::diagnostics::command_for(&code)
+            .arg(&target)
+            .spawn()?;
+        return Ok(());
+    }
+    if changes::is_shell_executable(&target) {
+        std::process::Command::new("notepad.exe")
+            .arg(&target)
+            .spawn()?;
+        return Ok(());
+    }
+    #[cfg(feature = "desktop")]
+    {
+        tauri_plugin_opener::open_path(&target, None::<&str>)
+            .map_err(|error| AppError::Message(format!("Unable to open the file: {error}")))
+    }
+    #[cfg(not(feature = "desktop"))]
+    {
+        let _ = target;
+        Err(AppError::Message(
+            "Opening files requires the desktop build".into(),
+        ))
+    }
+}
+
 fn command(command_type: &str) -> Map<String, Value> {
     let mut value = Map::new();
     value.insert("type".into(), Value::String(command_type.to_owned()));
     value
+}
+
+#[tauri::command]
+pub fn list_connectors(state: State<'_, AppState>) -> Vec<ConnectorRecord> {
+    state.connectors.list()
+}
+
+#[tauri::command]
+pub async fn save_connector(
+    input: ConnectorInput,
+    state: State<'_, AppState>,
+) -> AppResult<ConnectorChangeResult> {
+    state
+        .connectors
+        .save(Some(state.manager.clone()), input)
+        .await
+}
+
+#[tauri::command]
+pub async fn delete_connector(
+    connector_id: String,
+    state: State<'_, AppState>,
+) -> AppResult<ConnectorChangeResult> {
+    state
+        .connectors
+        .delete(Some(state.manager.clone()), &connector_id)
+        .await
+}
+
+#[tauri::command]
+pub async fn set_connector_enabled(
+    connector_id: String,
+    enabled: bool,
+    state: State<'_, AppState>,
+) -> AppResult<ConnectorChangeResult> {
+    state
+        .connectors
+        .set_enabled(Some(state.manager.clone()), &connector_id, enabled)
+        .await
+}
+
+#[tauri::command]
+pub async fn import_connectors(
+    document: String,
+    state: State<'_, AppState>,
+) -> AppResult<ConnectorChangeResult> {
+    state
+        .connectors
+        .import(Some(state.manager.clone()), &document)
+        .await
+}
+
+#[tauri::command]
+pub async fn reload_connectors(state: State<'_, AppState>) -> AppResult<ConnectorChangeResult> {
+    Ok(state.connectors.reload(Some(state.manager.clone())).await)
+}
+
+// Embedded terminal. These commands never accept a program, arguments, or a
+// directory: see the security notes at the top of `terminal.rs`.
+
+fn blocking_error(error: tokio::task::JoinError) -> AppError {
+    AppError::Message(format!("Terminal task failed: {error}"))
+}
+
+#[tauri::command]
+pub async fn list_terminal_shells() -> AppResult<Vec<TerminalShellOption>> {
+    tokio::task::spawn_blocking(terminal::shell_options)
+        .await
+        .map_err(blocking_error)
+}
+
+#[tauri::command]
+pub async fn open_terminal(
+    project_id: String,
+    shell: Option<TerminalShell>,
+    cols: u16,
+    rows: u16,
+    on_event: Channel<TerminalEvent>,
+    state: State<'_, AppState>,
+) -> AppResult<TerminalInfo> {
+    let terminals = state.terminals.clone();
+    let sink: EventSink = Arc::new(move |event| {
+        let _ = on_event.send(event);
+    });
+    tokio::task::spawn_blocking(move || {
+        terminals.open(&project_id, shell, terminal::clamp_size(cols, rows), sink)
+    })
+    .await
+    .map_err(blocking_error)?
+}
+
+#[tauri::command]
+pub async fn write_terminal(
+    terminal_id: String,
+    data: String,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    let terminals = state.terminals.clone();
+    tokio::task::spawn_blocking(move || terminals.write(&terminal_id, &data))
+        .await
+        .map_err(blocking_error)?
+}
+
+#[tauri::command]
+pub fn resize_terminal(
+    terminal_id: String,
+    cols: u16,
+    rows: u16,
+    state: State<'_, AppState>,
+) -> AppResult<()> {
+    state.terminals.resize(&terminal_id, cols, rows)
+}
+
+#[tauri::command]
+pub async fn close_terminal(terminal_id: String, state: State<'_, AppState>) -> AppResult<()> {
+    let terminals = state.terminals.clone();
+    tokio::task::spawn_blocking(move || terminals.close(&terminal_id))
+        .await
+        .map_err(blocking_error)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub fn browser_subscribe(
+    on_event: Channel<crate::browser::BrowserEvent>,
+    browser: State<'_, Arc<crate::browser::controller::BrowserController>>,
+) -> crate::browser::BrowserSnapshot {
+    browser.subscribe(on_event)
+}
+
+#[cfg(feature = "desktop")]
+#[tauri::command]
+pub async fn browser_command(
+    command: crate::browser::BrowserUiCommand,
+    browser: State<'_, Arc<crate::browser::controller::BrowserController>>,
+) -> AppResult<crate::browser::BrowserSnapshot> {
+    browser
+        .inner()
+        .handle_ui(command)
+        .await
+        .map_err(AppError::Message)
 }

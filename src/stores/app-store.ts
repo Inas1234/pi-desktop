@@ -1,10 +1,14 @@
 import { useSyncExternalStore } from "react";
 
 import { desktop } from "@/lib/bridge";
+import { CONNECTOR_STATUS_KEY, parseConnectorStatus } from "@/lib/connectors";
+import { type ForkPlan, planFork } from "@/lib/message-actions";
+import { qolDesktop } from "@/lib/qol-bridge";
 import type {
   AppEvent,
   AppSettings,
   AppStoreState,
+  ChatMarks,
   CustomItem,
   ExtensionUIRequest,
   MessageItem,
@@ -29,6 +33,9 @@ const defaultSettings: AppSettings = {
   piPath: null,
   activeProjectId: null,
   showReasoning: true,
+  notifyOnCompletion: true,
+  minimizeToTray: false,
+  quickEntryShortcut: "Ctrl+Alt+P",
 };
 
 export function createRuntime(): ProjectRuntime {
@@ -58,6 +65,7 @@ export function createRuntime(): ProjectRuntime {
     composerText: null,
     notifications: [],
     status: {},
+    connectors: null,
     widgets: {},
     extensionTitle: null,
     warning: null,
@@ -96,6 +104,10 @@ const initialState: AppStoreState = {
   commandPaletteOpen: false,
   packagesOpen: false,
   lastEventSeq: 0,
+  chatMarks: {},
+  shortcutsOpen: false,
+  contextFilesOpen: false,
+  notice: null,
 };
 
 let state = initialState;
@@ -224,9 +236,39 @@ function customItem(message: PiMessage, id: string, complete: boolean): CustomIt
   };
 }
 
+const MAX_TURN_ERROR_CHARS = 2_000;
+const AUTH_ERROR_PATTERN =
+  /oauth|\bauth|unauthori[sz]ed|\b401\b|api[\s_-]?key|credential|\blog ?in\b|\bsign ?in\b/i;
+
+/** Error state for an assistant message Pi ended with `stopReason: "error"`, if any. */
+function assistantFailure(message: PiMessage): Pick<MessageItem, "error" | "errorHint"> {
+  if (message.stopReason !== "error") return {};
+  const raw =
+    typeof message.errorMessage === "string"
+      ? stripTerminalFormatting(message.errorMessage).trim()
+      : "";
+  const error = !raw
+    ? "The model request failed without details."
+    : raw.length > MAX_TURN_ERROR_CHARS
+      ? `${raw.slice(0, MAX_TURN_ERROR_CHARS)}…`
+      : raw;
+  return AUTH_ERROR_PATTERN.test(raw)
+    ? { error, errorHint: "Run /login to sign in to this provider again, then retry." }
+    : { error };
+}
+
+/**
+ * Messages that are model context, not conversation. Pi 1.x opens every run with its system prompt
+ * as a `role: "system"` message; Rust drops it before IPC, and this guards any other path.
+ */
+function isHiddenMessage(message: PiMessage): boolean {
+  return message.role === "system";
+}
+
 export function normalizeMessages(messages: PiMessage[]): TranscriptItem[] {
   const result: TranscriptItem[] = [];
   messages.forEach((message, index) => {
+    if (isHiddenMessage(message)) return;
     const id = message.id ?? `${message.role ?? "message"}-${index}`;
     if (message.role === "user" || message.role === "assistant") {
       result.push({
@@ -237,6 +279,7 @@ export function normalizeMessages(messages: PiMessage[]): TranscriptItem[] {
         reasoning: messageReasoning(message),
         complete: true,
         timestamp: message.timestamp,
+        ...(message.role === "assistant" ? assistantFailure(message) : {}),
       });
       if (message.role === "assistant") {
         for (const block of asBlocks(message).filter((entry) => entry.type === "toolCall")) {
@@ -571,6 +614,7 @@ function clearExtensionTransient(runtime: ProjectRuntime): ProjectRuntime {
     extensionRequests: [],
     notifications: [],
     status: {},
+    connectors: null,
     widgets: {},
     extensionTitle: null,
   };
@@ -626,7 +670,7 @@ function applyPiEvent(
   }
   if (eventType === "message_start") {
     const message = value.message as PiMessage | undefined;
-    if (!message) return runtime;
+    if (!message || isHiddenMessage(message)) return runtime;
     const id = eventMessageId(message, seq);
     if (message.role === "toolResult" || message.role === "bashExecution") return runtime;
     if (message.role !== "user" && message.role !== "assistant") {
@@ -668,7 +712,7 @@ function applyPiEvent(
   }
   if (eventType === "message_end") {
     const message = value.message as PiMessage | undefined;
-    if (!message) return runtime;
+    if (!message || isHiddenMessage(message)) return runtime;
     if (message.role === "user") {
       const id = eventMessageId(message, seq);
       const existing = runtime.messages.some(
@@ -703,8 +747,27 @@ function applyPiEvent(
           : [...runtime.messages, item],
       };
     }
-    const id = runtime.currentAssistantId ?? message.id;
+    const failure = assistantFailure(message);
+    const id =
+      runtime.currentAssistantId ??
+      message.id ??
+      (failure.error ? eventMessageId(message, seq) : undefined);
     if (!id) return runtime;
+    const exists = runtime.messages.some((entry) => entry.type === "message" && entry.id === id);
+    if (!exists && failure.error) {
+      // A turn can fail before message_start; still show why instead of dropping it.
+      const item: MessageItem = {
+        id,
+        type: "message",
+        role: "assistant",
+        text: messageText(message),
+        reasoning: messageReasoning(message),
+        complete: true,
+        timestamp: message.timestamp,
+        ...failure,
+      };
+      return { ...runtime, messages: [...runtime.messages, item], currentAssistantId: null };
+    }
     return {
       ...runtime,
       messages: updateMessage(runtime.messages, id, (item) => ({
@@ -712,6 +775,7 @@ function applyPiEvent(
         text: messageText(message) || item.text,
         reasoning: messageReasoning(message) || item.reasoning,
         complete: true,
+        ...failure,
       })),
       currentAssistantId: null,
     };
@@ -808,6 +872,9 @@ function applyPiEvent(
           },
         ].slice(-10),
       };
+    }
+    if (request.method === "setStatus" && request.statusKey === CONNECTOR_STATUS_KEY) {
+      return { ...runtime, connectors: parseConnectorStatus(request.statusText) };
     }
     if (request.method === "setStatus") {
       const key = String(request.statusKey ?? "extension");
@@ -1214,6 +1281,7 @@ export const appStore = {
         dismissedNotificationKeys: bootstrap.dismissedNotificationKeys,
         runtimes,
         sidebarOpen: !bootstrap.settings.sidebarCollapsed,
+        chatMarks: bootstrap.chatMarks ?? {},
       });
       applyTheme(bootstrap.settings);
       if (activeProjectId && bootstrap.environment.compatible) {
@@ -1402,6 +1470,12 @@ export const appStore = {
     );
     if (settings) patch({ settings });
   },
+  /** Re-reads the Pi version, e.g. after Pi was updated from the package manager. */
+  async refreshEnvironment() {
+    const environment = await withError(() => desktop.diagnosePi());
+    if (environment) patch({ environment });
+    return environment;
+  },
   async updateSettings(values: Partial<AppSettings>) {
     const settings = await withError(() => desktop.updateSettings(values));
     if (!settings) return;
@@ -1443,6 +1517,70 @@ export const appStore = {
       patch({ error: errorMessage(error) });
     }
   },
+  /**
+   * Message actions (edit, retry, fork) all map onto Pi's own `fork`/`clone`
+   * RPC, which moves Pi to a new session file. The original chat is kept.
+   */
+  async forkFromMessage(
+    projectId: string,
+    messageId: string,
+    action: "fork" | "edit" | "retry",
+    editedText?: string,
+  ) {
+    const runtime = state.runtimes[projectId];
+    if (!runtime || runtime.sessionTransitionPending || runtime.sessionSwitchingTo) return;
+    if (runtime.isStreaming || !runtime.isSettled) {
+      patch({ error: "Wait for Pi to finish the current run first." });
+      return;
+    }
+    const plan = planFork(runtime.messages, messageId, action, editedText);
+    if (!plan) return;
+    await runForkPlan(projectId, plan);
+  },
+  async setChatMark(
+    projectId: string,
+    sessionPath: string,
+    mark: "pinned" | "archived",
+    enabled: boolean,
+  ) {
+    const marks = await withError(() =>
+      qolDesktop.setChatMark(projectId, sessionPath, mark, enabled),
+    );
+    if (marks) publish(withChatMarks(state, projectId, marks));
+  },
+  async renameSessionAt(projectId: string, sessionPath: string, name: string) {
+    const renamed = await withError(async () => {
+      await qolDesktop.renameSessionAt(projectId, sessionPath, name);
+      return true;
+    });
+    if (renamed) await refreshSessions(projectId);
+    return Boolean(renamed);
+  },
+  async exportChat(projectId: string, sessionPath?: string | null) {
+    const saved = await withError(() => qolDesktop.exportSessionMarkdown(projectId, sessionPath));
+    if (saved) patch({ notice: `Exported to ${saved}` });
+  },
+  /** Handles text from the global quick-entry window. */
+  async quickEntry(text: string, newChat: boolean) {
+    const projectId = state.activeProjectId;
+    if (!projectId) {
+      patch({ error: "Open a project before using quick entry." });
+      return;
+    }
+    await withError(() => desktop.activateProject(projectId));
+    if (newChat) await this.newSession(projectId);
+    const runtime = state.runtimes[projectId];
+    await this.send(projectId, text, [], runtime?.isStreaming ? "follow_up" : "prompt");
+  },
+  setShortcutsOpen(open: boolean) {
+    patch({ shortcutsOpen: open });
+  },
+  setContextFilesOpen(open: boolean) {
+    patch({ contextFilesOpen: open });
+  },
+  clearNotice() {
+    patch({ notice: null });
+  },
   _replaceForTest(next: AppStoreState) {
     publish(next);
   },
@@ -1460,6 +1598,34 @@ export const appStore = {
     patch({ providers });
   },
 };
+
+export function withChatMarks(
+  source: AppStoreState,
+  projectId: string,
+  marks: ChatMarks,
+): AppStoreState {
+  const chatMarks = { ...(source.chatMarks ?? {}) };
+  if (marks.pinned.length || marks.archived.length) chatMarks[projectId] = marks;
+  else delete chatMarks[projectId];
+  return { ...source, chatMarks };
+}
+
+async function runForkPlan(projectId: string, plan: ForkPlan) {
+  publish(beginSessionTransition(state, projectId, "new"));
+  const outcome = await withError(() => qolDesktop.forkSession(projectId, plan.request));
+  if (!outcome || outcome.cancelled) {
+    publish(cancelSessionTransition(state, projectId));
+    if (outcome?.cancelled) patch({ error: "A Pi extension cancelled the fork." });
+    return;
+  }
+  void refreshSessions(projectId);
+  if (plan.followUp.kind === "send") {
+    await appStore.send(projectId, plan.followUp.text, [], "prompt");
+  } else if (plan.followUp.kind === "prefill") {
+    const text = plan.followUp.text ?? outcome.text;
+    if (text) appStore.setComposerText(projectId, text);
+  }
+}
 
 export function useAppStore<T>(selector: (snapshot: AppStoreState) => T): T {
   const snapshot = useSyncExternalStore(

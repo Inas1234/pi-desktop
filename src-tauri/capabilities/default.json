@@ -2,7 +2,8 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "main-capability",
   "description": "Minimum capabilities for the Pi Desktop main window",
-  "windows": ["main"],
+  "windows": [],
+  "webviews": ["main"],
   "permissions": [
     "core:default",
     "core:window:allow-start-dragging",
@@ -11,7 +12,10 @@
     "core:window:allow-close",
     "core:window:allow-is-maximized",
     "dialog:allow-open",
-    "opener:allow-open-url",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [{ "url": "https://*" }, { "url": "http://*" }]
+    },
     "window-state:default"
   ]
 }

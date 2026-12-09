@@ -1,0 +1,16 @@
+{
+  "name": "pi-desktop-browser",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Pi Desktop built-in browser tools for the Pi coding agent",
+  "license": "MIT",
+  "type": "module",
+  "keywords": [
+    "pi-package"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  }
+}

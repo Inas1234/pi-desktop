@@ -1,8 +1,9 @@
-import { Boxes, Command, PanelLeft, Plus, Settings, Square } from "lucide-react";
+import { Boxes, Command, PanelLeft, Plus, Settings, Square, SquareTerminal } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { appStore, useAppStore } from "@/stores/app-store";
+import { terminalStore } from "@/stores/terminal-store";
 
 export function CommandPalette() {
   const open = useAppStore((snapshot) => snapshot.commandPaletteOpen);
@@ -79,6 +80,21 @@ export function CommandPalette() {
               <span>
                 <strong>Pi packages</strong>
                 <small>Install, update, remove, and configure</small>
+              </span>
+            </button>
+          )}
+          {projectId && (
+            <button
+              type="button"
+              onClick={() => {
+                void terminalStore.newTab(projectId);
+                close();
+              }}
+            >
+              <SquareTerminal size={14} />
+              <span>
+                <strong>New terminal</strong>
+                <small>Open a shell in the project folder · Ctrl+`</small>
               </span>
             </button>
           )}

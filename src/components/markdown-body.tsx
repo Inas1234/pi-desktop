@@ -1,11 +1,15 @@
 import { isTauri } from "@tauri-apps/api/core";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { Check, Copy } from "lucide-react";
+import { Check, Copy, SquareTerminal } from "lucide-react";
 import { useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { Button } from "@/components/ui/button";
+import { snippetKind } from "@/lib/terminal-snippets";
+import { appStore } from "@/stores/app-store";
+import { browserStore } from "@/stores/browser-store";
+import { terminalStore } from "@/stores/terminal-store";
 
 function Code({ className, children, ...props }: React.ComponentProps<"code">) {
   const [copied, setCopied] = useState(false);
@@ -17,8 +21,25 @@ function Code({ className, children, ...props }: React.ComponentProps<"code">) {
         {children}
       </code>
     );
+  const language = /language-([\w+-]+)/.exec(className ?? "")?.[1];
+  const runnable = snippetKind(language) !== null;
   return (
-    <div className="code-block">
+    <div className={runnable ? "code-block runnable" : "code-block"}>
+      {runnable && (
+        <Button
+          className="code-run"
+          variant="ghost"
+          size="compact"
+          aria-label="Run in terminal"
+          title="Paste into a terminal to review and run"
+          onClick={() => {
+            const projectId = appStore.getSnapshot().activeProjectId;
+            if (projectId) void terminalStore.runSnippet(projectId, language, text);
+          }}
+        >
+          <SquareTerminal size={13} />
+        </Button>
+      )}
       <Button
         className="code-copy"
         variant="ghost"
@@ -59,7 +80,9 @@ export function MarkdownBody({ children }: { children: string }) {
                 if (!external) event.preventDefault();
                 else if (isTauri()) {
                   event.preventDefault();
-                  void openUrl(href);
+                  // Ctrl/Shift-click opens the system browser; plain clicks use the browser pane.
+                  if (event.ctrlKey || event.shiftKey || event.metaKey) void openUrl(href);
+                  else void browserStore.openUrl(href);
                 }
               }}
               {...props}

@@ -17,7 +17,7 @@ agreed before implementation.
 ## Local development
 
 Pi Desktop targets Windows 10/11 x64. Install Node.js 22+, pnpm 10, Rust 1.88+, a Windows linker
-toolchain, WebView2, and Pi 0.80.x. Then run:
+toolchain, WebView2, and Pi 0.80.x or 1.0–1.8. Then run:
 
 ```powershell
 pnpm install
