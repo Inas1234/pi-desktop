@@ -241,8 +241,6 @@ pub fn default_file_name(title: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write as _;
-
     use super::*;
 
     #[test]
