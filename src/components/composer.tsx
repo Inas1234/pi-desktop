@@ -8,6 +8,7 @@ import {
   ChevronDown,
   CircleStop,
   File as FileIcon,
+  FileText,
   Folder,
   ImagePlus,
   Lightbulb,
@@ -29,13 +30,7 @@ import {
   saveDraft,
   stepHistory,
 } from "@/lib/composer-memory";
-import {
-  type ActiveMention,
-  activeMention,
-  appendMentions,
-  applyMention,
-  isImagePath,
-} from "@/lib/mentions";
+import { type ActiveMention, activeMention, applyMention, attachmentKind } from "@/lib/mentions";
 import { supportsThinking, THINKING_LEVELS, thinkingLabel } from "@/lib/models";
 import { qolDesktop } from "@/lib/qol-bridge";
 import {
@@ -48,7 +43,8 @@ import { compactNumber, fileName } from "@/lib/utils";
 import { appStore } from "@/stores/app-store";
 import { dockStore } from "@/stores/dock-store";
 
-const MAX_IMAGES_PER_PROMPT = 8;
+/** Matches Rust's `MAX_FILES_PER_PROMPT`. */
+const MAX_ATTACHMENTS = 10;
 const MAX_PASTED_IMAGE_BYTES = 20 * 1024 * 1024;
 
 const ModelPicker = lazy(() =>
@@ -64,17 +60,6 @@ function contextPercent(runtime: ProjectRuntime): number | null {
   return total && window ? Math.min(100, Math.round((total / window) * 100)) : null;
 }
 
-/** Project-relative `/` path for files inside the project, absolute otherwise. */
-function mentionPath(projectPath: string, path: string): string {
-  const normalize = (value: string) => value.replaceAll("\\", "/").replace(/\/+$/, "");
-  const root = normalize(projectPath);
-  const target = normalize(path);
-  if (target.toLowerCase().startsWith(`${root.toLowerCase()}/`)) {
-    return target.slice(root.length + 1);
-  }
-  return path;
-}
-
 export function Composer({
   project,
   runtime,
@@ -84,7 +69,14 @@ export function Composer({
 }) {
   const key = draftKey(project.id, runtime.state.sessionFile);
   const [text, setText] = useState(() => loadDraft(key));
-  const [images, setImages] = useState<string[]>([]);
+  const [attachments, setAttachments] = useState<string[]>([]);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const [modelOpen, setModelOpen] = useState(false);
   const [activeCommand, setActiveCommand] = useState(0);
   const [suggestionsDismissed, setSuggestionsDismissed] = useState(false);
@@ -174,8 +166,8 @@ export function Composer({
     return () => window.removeEventListener("pi:focus-composer", focusComposer);
   }, []);
 
-  // Files dropped anywhere on the window: images attach, other files become @mentions.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: addPaths only reads setters, refs and the project path.
+  // Files dropped anywhere on the window attach to the next message.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: addPaths only reads setters and refs.
   useEffect(() => {
     if (!isTauri()) return;
     let disposed = false;
@@ -207,45 +199,30 @@ export function Composer({
     prefilled.current = false;
   }
 
-  function addImages(paths: string[]) {
+  function addAttachments(paths: string[]) {
     if (!paths.length) return;
-    setImages((current) => {
+    setAttachments((current) => {
       const combined = [...new Set([...current, ...paths])];
-      if (combined.length > MAX_IMAGES_PER_PROMPT) {
-        appStore.showError(`Attach no more than ${MAX_IMAGES_PER_PROMPT} images at once.`);
+      if (combined.length > MAX_ATTACHMENTS) {
+        appStore.showError(`Attach no more than ${MAX_ATTACHMENTS} files at once.`);
       }
-      return combined.slice(0, MAX_IMAGES_PER_PROMPT);
+      return combined.slice(0, MAX_ATTACHMENTS);
     });
   }
 
   function addPaths(paths: string[]) {
-    addImages(paths.filter(isImagePath));
-    const others = paths
-      .filter((path) => !isImagePath(path))
-      .map((path) => mentionPath(project.path, path));
-    if (others.length) {
-      setText((current) => {
-        const next = appendMentions(current, others);
-        saveDraft(loadedKey.current, next);
-        return next;
-      });
-    }
+    addAttachments(paths);
     requestAnimationFrame(() => textarea.current?.focus());
   }
 
-  async function attachImages() {
-    const selected = await open({
-      multiple: true,
-      directory: false,
-      title: "Attach images",
-      filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "gif", "webp"] }],
-    });
+  async function attachFiles() {
+    const selected = await open({ multiple: true, directory: false, title: "Attach files" });
     const paths = Array.isArray(selected)
       ? selected
       : typeof selected === "string"
         ? [selected]
         : [];
-    addImages(paths);
+    addAttachments(paths);
   }
 
   async function pasteImages(files: File[]) {
@@ -262,7 +239,7 @@ export function Composer({
         appStore.showError(error instanceof Error ? error.message : String(error));
       }
     }
-    addImages(saved);
+    addAttachments(saved);
   }
 
   function refreshMention(value: string, caret: number) {
@@ -308,7 +285,7 @@ export function Composer({
     const command = desktopSlashCommand(value);
     if (!command) return false;
     updateText("");
-    setImages([]);
+    setAttachments([]);
     if (command === "new") void appStore.newSession(project.id);
     if (command === "model") {
       modelOpenedFromEditor.current = true;
@@ -326,9 +303,9 @@ export function Composer({
 
   function submit(behavior?: "prompt" | "steer" | "follow_up") {
     if (sessionChanging) return;
-    if (!text.trim() && !images.length) return;
-    if (!images.length && runDesktopCommand(text)) return;
-    const interactiveCommand = !images.length
+    if (!text.trim() && !attachments.length) return;
+    if (!attachments.length && runDesktopCommand(text)) return;
+    const interactiveCommand = !attachments.length
       ? interactiveSlashCommand(text, runtime.commands)
       : null;
     if (interactiveCommand) {
@@ -339,13 +316,22 @@ export function Composer({
     }
     const mode = behavior ?? (runtime.isStreaming ? "steer" : "prompt");
     const value = text;
-    const attachments = images;
+    const sent = attachments;
     updateText("");
-    setImages([]);
+    setAttachments([]);
     setHistoryPosition(null);
     setMention(null);
     if (value.trim()) setHistory(rememberPrompt(project.id, value));
-    void appStore.send(project.id, value, attachments, mode);
+    void appStore.send(project.id, value, sent, mode).then((ok) => {
+      // A refused send (a file too large, a folder) gives the message back if nothing new was typed.
+      if (ok !== false || !mounted.current) return;
+      setText((current) => {
+        if (current) return current;
+        saveDraft(loadedKey.current, value);
+        return value;
+      });
+      setAttachments((current) => (current.length ? current : sent));
+    });
     requestAnimationFrame(() => textarea.current?.focus());
   }
 
@@ -379,23 +365,27 @@ export function Composer({
       <div className="composer" data-streaming={runtime.isStreaming} data-dragging={dragging}>
         {dragging && (
           <div className="composer-drop-hint" aria-hidden>
-            Drop images to attach · other files are added as @mentions
+            Drop files to attach them to your message
           </div>
         )}
-        {images.length > 0 && (
+        {attachments.length > 0 && (
           <div className="attachment-list">
-            {images.map((path) => (
-              <span key={path}>
-                <ImagePlus size={13} /> {fileName(path)}
-                <button
-                  type="button"
-                  aria-label={`Remove ${fileName(path)}`}
-                  onClick={() => setImages((value) => value.filter((item) => item !== path))}
-                >
-                  <X size={12} />
-                </button>
-              </span>
-            ))}
+            {attachments.map((path) => {
+              const kind = attachmentKind(path);
+              const Icon = kind === "image" ? ImagePlus : kind === "text" ? FileText : FileIcon;
+              return (
+                <span key={path} title={path}>
+                  <Icon size={13} aria-hidden="true" /> {fileName(path)}
+                  <button
+                    type="button"
+                    aria-label={`Remove ${fileName(path)}`}
+                    onClick={() => setAttachments((value) => value.filter((item) => item !== path))}
+                  >
+                    <X size={12} />
+                  </button>
+                </span>
+              );
+            })}
           </div>
         )}
         {commands.length > 0 && (
@@ -564,9 +554,9 @@ export function Composer({
             <Button
               variant="ghost"
               size="compact"
-              aria-label="Attach image"
-              title="Attach image (or paste / drop)"
-              onClick={() => void attachImages()}
+              aria-label="Attach files"
+              title="Attach files (or paste an image, or drop files)"
+              onClick={() => void attachFiles()}
             >
               <Paperclip size={15} />
             </Button>
@@ -679,7 +669,7 @@ export function Composer({
               variant="primary"
               size="icon"
               aria-label={runtime.isStreaming ? "Steer Pi" : "Send message"}
-              disabled={sessionChanging || (!text.trim() && !images.length)}
+              disabled={sessionChanging || (!text.trim() && !attachments.length)}
               onClick={() => submit()}
             >
               <ArrowUp size={16} />

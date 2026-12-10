@@ -10,6 +10,7 @@ import type {
   ChatMarks,
   CustomItem,
   ExtensionUIRequest,
+  MessageAttachment,
   MessageItem,
   PiContentBlock,
   PiMessage,
@@ -146,6 +147,23 @@ export function messageText(message: PiMessage): string {
     .join("");
 }
 
+const MAX_MESSAGE_ATTACHMENTS = 32;
+
+/** Attachment names Rust's projection moved out of a user message, as an optional field. */
+function attachmentsOf(message: PiMessage): { attachments?: MessageAttachment[] } {
+  if (!Array.isArray(message.attachments)) return {};
+  const attachments = message.attachments
+    .filter(
+      (entry): entry is MessageAttachment =>
+        typeof entry === "object" &&
+        entry !== null &&
+        typeof (entry as { name?: unknown }).name === "string",
+    )
+    .slice(0, MAX_MESSAGE_ATTACHMENTS)
+    .map((entry) => ({ name: entry.name }));
+  return attachments.length ? { attachments } : {};
+}
+
 export function messageReasoning(message: PiMessage): string {
   return asBlocks(message)
     .filter((block) => block.type === "thinking")
@@ -279,7 +297,7 @@ export function normalizeMessages(messages: PiMessage[]): TranscriptItem[] {
         reasoning: messageReasoning(message),
         complete: true,
         timestamp: message.timestamp,
-        ...(message.role === "assistant" ? assistantFailure(message) : {}),
+        ...(message.role === "assistant" ? assistantFailure(message) : attachmentsOf(message)),
       });
       if (message.role === "assistant") {
         for (const block of asBlocks(message).filter((entry) => entry.type === "toolCall")) {
@@ -726,6 +744,7 @@ function applyPiEvent(
         reasoning: "",
         complete: true,
         timestamp: message.timestamp,
+        ...attachmentsOf(message),
       };
       return {
         ...runtime,
@@ -1437,7 +1456,12 @@ export const appStore = {
         : behavior === "follow_up"
           ? desktop.followUp
           : desktop.sendPrompt;
-    await withError(() => command(projectId, text, images));
+    // True once Pi accepted the message; false when it was refused (the error is shown).
+    const sent = await withError(async () => {
+      await command(projectId, text, images);
+      return true;
+    });
+    return sent === true;
   },
   abort(projectId: string) {
     return withError(() => desktop.abort(projectId));
@@ -1631,7 +1655,7 @@ async function runForkPlan(projectId: string, plan: ForkPlan) {
   }
   void refreshSessions(projectId);
   if (plan.followUp.kind === "send") {
-    await appStore.send(projectId, plan.followUp.text, [], "prompt");
+    await appStore.send(projectId, plan.followUp.text, plan.followUp.attachments ?? [], "prompt");
   } else if (plan.followUp.kind === "prefill") {
     const text = plan.followUp.text ?? outcome.text;
     if (text) appStore.setComposerText(projectId, text);

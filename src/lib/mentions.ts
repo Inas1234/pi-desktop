@@ -58,3 +58,17 @@ export function isImagePath(path: string): boolean {
   const extension = path.split(".").at(-1)?.toLowerCase() ?? "";
   return IMAGE_EXTENSIONS.has(extension);
 }
+
+const TEXT_EXTENSIONS = new Set(
+  (
+    "txt md mdx markdown csv tsv json jsonc yaml yml toml ini cfg conf log xml html htm css scss " +
+    "ts tsx js jsx mjs cjs rs py rb go java kt swift c h cc cpp hpp cs php sh ps1 sql vue svelte"
+  ).split(" "),
+);
+
+/** Chip icon for a composer attachment. Rust decides what is really sent by reading the file. */
+export function attachmentKind(path: string): "image" | "text" | "file" {
+  if (isImagePath(path)) return "image";
+  const extension = path.split(".").at(-1)?.toLowerCase() ?? "";
+  return TEXT_EXTENSIONS.has(extension) ? "text" : "file";
+}

@@ -44,27 +44,49 @@ There is no embedded Node backend and no second conversation database.
   trees, compact object tables, and detected subagent fleets with per-agent activity details.
 - Accumulate bounded tool-output tails and structured details without flooding the frontend.
 - Show queue state, context usage, active model, thinking level, and connection state.
-- Send prompts, steer an active run, queue a follow-up, attach images, or abort work.
+- Send prompts, steer an active run, queue a follow-up, attach files, or abort work.
 - Recover once from an unexpected Pi process exit and request a frontend resync when needed.
 - Hover a message to copy it, edit and resend a prompt, retry the latest reply, or fork the chat
   from that point. Edit, retry, and fork use Pi's own `fork`/`clone` RPC, so they create a new Pi
   session file and keep the original chat intact.
 - Export a chat to Markdown from its row menu or `/export`.
-- Paste or drag images into the composer to attach them; dropped non-image files become
-  `@path` mentions. Type `@` to fuzzy-complete project file paths (bounded walk in Rust).
+- Attach any file with the paperclip, by dropping it on the window, or (for images) by pasting.
+  Up to 10 files per message, from anywhere on disk. Rust turns them into the prompt the way Pi's
+  CLI does for `@file`: images are sent as images, text documents (up to 256 KB each, 1 MB per
+  message) are inlined as `<file name="…">…</file>`, and other files (PDF, Word, …) are named so
+  the agent knows their path. Pi cannot read PDF or Word files by itself. Sent messages show the
+  attachments as chips; the inlined text is stripped in Rust before it reaches the WebView.
+  Type `@` to fuzzy-complete project file paths (bounded walk in Rust).
+- File paths in chat open in the Files tab at their line: Markdown links (`[x](src/a.ts#L12)`),
+  inline code such as `src/app.tsx:42`, and the paths of read/write/edit tool cards. Ctrl+click
+  opens the file in VS Code or the default app instead.
 - Recall earlier prompts with Up on an empty composer; unsent drafts are kept per chat.
 
 ### Side dock
 
-- Changes, the built-in browser, and artifacts share one dock on the right. Its tab strip shows
+- Changes, Files, the built-in browser, and artifacts share one dock on the right. Its tab strip shows
   one of them at a time, at one width that you set by dragging the dock's left edge (or with the
   arrow keys while the edge has focus). The width is remembered between launches.
-- `Ctrl+Shift+G`, `Ctrl+Shift+B`, and `Ctrl+Shift+A`, like the three header buttons, open the dock
+- `Ctrl+Shift+G`, `Ctrl+Shift+E`, `Ctrl+Shift+B`, and `Ctrl+Shift+A`, like the header buttons, open the dock
   on their tab or close it when that tab is already showing. `Esc` closes it while focus is inside,
   and the arrow keys move along the tab strip.
 - Only the showing tab is mounted. A tab that is not showing does no work: no requests, no
   observers, and the browser's native page is hidden. Browser pages stay loaded while you look at
   another tab and are destroyed when the dock closes.
+
+### Files
+
+- Open a project file with `Ctrl+P` (fuzzy search over the same bounded walk as `@` mentions),
+  from the Files tab, or by clicking a path in chat. Up to 8 files stay open as tabs.
+- Files open read-only with line numbers and the same syntax-light colouring as diffs. Images
+  are shown as images; binary files and files over 2 MB offer **Open externally**.
+- **Edit** (or double-click) switches to a plain text editor; `Ctrl+S` saves, `Esc` stops
+  editing. Rust validates the path (inside the project, never under `.git`), keeps the file's
+  line endings and byte-order mark, and writes atomically.
+- A save is refused if the file changed on disk since it was opened. When Pi edits a file you
+  have unsaved changes in, a bar offers **Reload** (discard yours) or **Overwrite**. A clean file
+  simply reloads.
+- Only the showing file's text is kept in memory, plus unsaved drafts (capped at 4 MB).
 
 ### Artifacts and plans
 

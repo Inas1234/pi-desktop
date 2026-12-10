@@ -909,4 +909,11 @@ describe("Pi event reducer", () => {
     expect(current.runtimes.project.extensionRequests).toEqual([]);
     expect(current.runtimes.project.widgets).toEqual({});
   });
+
+  it("keeps the attachment names Rust moved out of a user message", () => {
+    const [item] = normalizeMessages([
+      { id: "u", role: "user", content: "hi", attachments: [{ name: "C:/a.md" }, { bad: 1 }] },
+    ]);
+    expect(item).toMatchObject({ text: "hi", attachments: [{ name: "C:/a.md" }] });
+  });
 });

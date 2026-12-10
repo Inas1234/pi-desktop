@@ -75,8 +75,13 @@ pub(super) fn fork_candidates(response: &Value) -> Vec<ForkCandidate> {
         .unwrap_or_default()
 }
 
+/// Compares prompts as the transcript shows them: whitespace-insensitive, and without the
+/// attachment text that projection strips before the frontend sees a message.
 fn same_text(left: &str, right: &str) -> bool {
-    left.split_whitespace().eq(right.split_whitespace())
+    let shown = |text| crate::projection::split_leading_file_blocks(text).1;
+    shown(left)
+        .split_whitespace()
+        .eq(shown(right).split_whitespace())
 }
 
 /// Picks the user message to fork from. The transcript the frontend shows is a
@@ -293,6 +298,19 @@ mod tests {
         assert_eq!(
             resolve_fork_entry(&candidates, &request(None, Some("unknown"), Some(9))),
             None
+        );
+    }
+
+    #[test]
+    fn matches_text_without_inlined_attachments() {
+        let candidates = vec![ForkCandidate {
+            entry_id: "x".into(),
+            text: "<file name=\"C:/a.md\">\nbody\n</file>\nsummarise it".into(),
+        }];
+        assert_eq!(
+            resolve_fork_entry(&candidates, &request(None, Some("summarise it"), Some(5)))
+                .as_deref(),
+            Some("x")
         );
     }
 

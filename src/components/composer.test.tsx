@@ -2,6 +2,9 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const dialog = vi.hoisted(() => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/plugin-dialog", () => dialog);
+
 import { Composer } from "@/components/composer";
 import type { PiCommand, ProjectRecord } from "@/lib/types";
 import { appStore, createRuntime } from "@/stores/app-store";
@@ -61,7 +64,7 @@ describe("Composer command catalog", () => {
     const runtime = createRuntime();
     runtime.commands = catalog;
     const showError = vi.spyOn(appStore, "showError").mockImplementation(() => undefined);
-    const send = vi.spyOn(appStore, "send").mockResolvedValue(undefined);
+    const send = vi.spyOn(appStore, "send").mockResolvedValue(true);
     const user = userEvent.setup();
     render(<Composer project={project} runtime={runtime} />);
 
@@ -150,5 +153,56 @@ describe("Composer command catalog", () => {
 
     expect(screen.getByRole("textbox", { name: "Message Pi" })).toBeDisabled();
     expect(screen.getByText("Opening new session...")).toBeVisible();
+  });
+
+  it("attaches any files from the picker as chips and sends them with the prompt", async () => {
+    const runtime = createRuntime();
+    dialog.open.mockResolvedValue(["D:\\Project\\shot.png", "C:\\Docs\\notes.md"]);
+    const send = vi.spyOn(appStore, "send").mockResolvedValue(true);
+    const user = userEvent.setup();
+    render(<Composer project={project} runtime={runtime} />);
+
+    await user.click(screen.getByRole("button", { name: "Attach files" }));
+    expect(await screen.findByText("notes.md")).toBeInTheDocument();
+    expect(screen.getByText("shot.png")).toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: "Message Pi" })).toHaveValue("");
+
+    await user.type(screen.getByRole("textbox", { name: "Message Pi" }), "summarise");
+    await user.keyboard("{Enter}");
+    expect(send).toHaveBeenCalledWith(
+      "project",
+      "summarise",
+      ["D:\\Project\\shot.png", "C:\\Docs\\notes.md"],
+      "prompt",
+    );
+    await waitFor(() => expect(screen.queryByText("notes.md")).not.toBeInTheDocument());
+  });
+
+  it("limits attachments to ten files", async () => {
+    const runtime = createRuntime();
+    dialog.open.mockResolvedValue(Array.from({ length: 11 }, (_, index) => `C:\\f${index}.txt`));
+    const showError = vi.spyOn(appStore, "showError").mockImplementation(() => undefined);
+    const user = userEvent.setup();
+    render(<Composer project={project} runtime={runtime} />);
+    await user.click(screen.getByRole("button", { name: "Attach files" }));
+    await screen.findByText("f9.txt");
+    expect(screen.queryByText("f10.txt")).not.toBeInTheDocument();
+    expect(showError).toHaveBeenCalledWith("Attach no more than 10 files at once.");
+  });
+
+  it("restores the prompt and attachments when sending fails", async () => {
+    const runtime = createRuntime();
+    dialog.open.mockResolvedValue(["C:\\Docs\\big.log"]);
+    vi.spyOn(appStore, "send").mockResolvedValue(false);
+    const user = userEvent.setup();
+    render(<Composer project={project} runtime={runtime} />);
+    await user.click(screen.getByRole("button", { name: "Attach files" }));
+    await screen.findByText("big.log");
+    await user.type(screen.getByRole("textbox", { name: "Message Pi" }), "read this");
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(screen.getByRole("textbox", { name: "Message Pi" })).toHaveValue("read this"),
+    );
+    expect(screen.getByText("big.log")).toBeInTheDocument();
   });
 });

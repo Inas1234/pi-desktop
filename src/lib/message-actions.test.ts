@@ -72,4 +72,21 @@ describe("message action planning", () => {
     expect(lastAssistantId(transcript)).toBe("a2");
     expect(lastAssistantId([message("u", "user", "hi")])).toBeNull();
   });
+
+  it("resends attachments when retrying or editing a prompt that had them", () => {
+    const withFiles: TranscriptItem[] = [
+      { ...message("u1", "user", ""), attachments: [{ name: "C:/docs/notes.md" }] },
+      message("a1", "assistant", "answer"),
+    ];
+    expect(planFork(withFiles, "a1", "retry")?.followUp).toEqual({
+      kind: "send",
+      text: "",
+      attachments: ["C:/docs/notes.md"],
+    });
+    expect(planFork(withFiles, "u1", "edit", "again")?.followUp).toEqual({
+      kind: "send",
+      text: "again",
+      attachments: ["C:/docs/notes.md"],
+    });
+  });
 });

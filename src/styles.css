@@ -2002,6 +2002,40 @@ textarea {
   color: var(--faint);
   font-size: 7px;
 }
+.message-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+}
+.message-attachment {
+  display: inline-flex;
+  max-width: 100%;
+  height: 22px;
+  align-items: center;
+  gap: 5px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 0 7px;
+  background: var(--subtle);
+  color: var(--muted);
+  font: inherit;
+  font-size: 9px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button.message-attachment {
+  cursor: pointer;
+}
+button.message-attachment:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+button.message-attachment:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 1px;
+}
 .attachment-list {
   display: flex;
   gap: 5px;

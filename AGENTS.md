@@ -105,7 +105,8 @@ src/
     message-item.tsx       Assistant/user/reasoning rendering
     tool-card.tsx          Specialized and generic tool renderers
     sidebar.tsx            Projects and Pi sessions
-    dock.tsx               Right-side dock: Changes, Browser, Artifacts tabs
+    dock.tsx               Right-side dock: Changes, Files, Browser, Artifacts tabs
+    files-panel.tsx        Files tab: quick open, viewer, light editor
     extension-dialog.tsx   Pi extension UI requests
     settings-dialog.tsx    Two-pane settings shell (category nav + one mounted pane)
     settings/              Settings panes, pane anatomy, open-on-pane requests
@@ -115,10 +116,12 @@ src/
   lib/models.ts            Tolerant readers for Pi model fields (cost, input, limits)
   lib/use-store-selector.ts  Selective external-store subscriptions (re-render on slice change)
   lib/changes.ts           Patch parsing, chat file attribution, syntax-light highlighting
+  lib/file-links.ts        File paths in chat (links, inline code) → Files tab
   lib/slash-commands.ts    Desktop commands merged with Pi commands
   lib/types.ts             Shared frontend models
   stores/app-store.ts      External store and event reducer
   stores/dock-store.ts     Which dock tab is showing, and the dock width
+  stores/files-store.ts    Open files, active file, unsaved drafts
   styles.css               Tokens and all application CSS
 
 src-tauri/src/
@@ -127,8 +130,10 @@ src-tauri/src/
   config.rs                Atomic non-secret app configuration
   credentials.rs           Windows Credential Manager
   diagnostics.rs           Pi discovery and version diagnostics
+  attachments.rs           Pasted images; prompt attachments inlined Pi-style
   manager.rs               Processes, RPC, batching, recovery, idle reaper
   models.rs                Serializable models and events
+  project_files.rs         Validated, bounded project file read/write for the Files tab
   providers.rs             Provider environment-key registry
   sessions.rs              Session resolution, cached metadata, offsets, paging
   windows_job.rs           Windows process-tree ownership
@@ -302,6 +307,17 @@ The changes panel is in scope with these constraints:
 - Discard must stay recoverable: move content to the Recycle Bin, then restore from `HEAD` or
   unstage. Never `reset --hard`, `clean`, or delete outright.
 - Never shell-open file types Windows executes (`.js`, `.bat`, `.ps1`, …); use an editor instead.
+
+The Files tab is a light viewer and editor, also in scope, with these constraints:
+
+- Rust (`project_files.rs`) reads and writes; every path goes through the same validation as the
+  changes panel. Text ≤ 2 MB, images ≤ 20 MB. Writes are atomic, keep line endings and BOM, and
+  are refused when the file's modification time changed since it was read.
+- No file tree, no create/rename/delete, no full code editor dependency (plain `<textarea>`).
+- Only the active file's text and unsaved drafts (≤ 4 MB) live in the WebView.
+- Prompt attachments are inlined in Rust (`attachments.rs`) in Pi's `<file name>` format, bounded
+  (10 files, 256 KB per text file, 1 MB per message), and stripped from user messages in
+  `projection.rs` before IPC.
 
 Preserve unrelated user changes. Do not run destructive Git or filesystem commands to make a patch
 easier. Generated artifacts should not be hand-edited.

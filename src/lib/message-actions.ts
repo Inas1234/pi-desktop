@@ -5,13 +5,19 @@ import type { ForkRequest, MessageItem, TranscriptItem } from "@/lib/types";
  * the composer, or nothing (the fork already contains what the user wanted).
  */
 export type ForkFollowUp =
-  | { kind: "send"; text: string }
+  | { kind: "send"; text: string; attachments?: string[] }
   | { kind: "prefill"; text: string | null }
   | { kind: "none" };
 
 export interface ForkPlan {
   request: ForkRequest;
   followUp: ForkFollowUp;
+}
+
+/** A send follow-up that re-attaches the files the original prompt had. */
+function resend(message: MessageItem, text: string): ForkFollowUp {
+  const attachments = message.attachments?.map((entry) => entry.name) ?? [];
+  return attachments.length ? { kind: "send", text, attachments } : { kind: "send", text };
 }
 
 function isUserMessage(item: TranscriptItem): item is MessageItem {
@@ -64,7 +70,7 @@ export function planFork(
     if (action === "edit") {
       const text = editedText?.trim();
       if (!text) return null;
-      return { request: forkAtUser(messages, index), followUp: { kind: "send", text } };
+      return { request: forkAtUser(messages, index), followUp: resend(target, text) };
     }
     if (action === "fork") {
       return { request: forkAtUser(messages, index), followUp: { kind: "prefill", text: null } };
@@ -78,10 +84,11 @@ export function planFork(
       if (isUserMessage(candidate)) {
         return {
           request: forkAtUser(messages, cursor),
-          // Image-only prompts cannot be resent as text; let the user re-attach.
-          followUp: candidate.text.trim()
-            ? { kind: "send", text: candidate.text }
-            : { kind: "prefill", text: null },
+          // A prompt with neither text nor attachments (old image-only prompts) is prefilled.
+          followUp:
+            candidate.text.trim() || candidate.attachments?.length
+              ? resend(candidate, candidate.text)
+              : { kind: "prefill", text: null },
         };
       }
     }

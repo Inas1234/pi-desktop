@@ -135,6 +135,13 @@ export interface MessageItem {
   error?: string;
   /** Recovery hint shown with `error`, such as running /login after an auth failure. */
   errorHint?: string;
+  /** Files attached to a user prompt; Rust moves their inlined text out before IPC. */
+  attachments?: MessageAttachment[];
+}
+
+export interface MessageAttachment {
+  /** The path as it was attached, usually absolute. */
+  name: string;
 }
 
 export interface ToolItem {
