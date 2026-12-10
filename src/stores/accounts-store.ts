@@ -1,5 +1,4 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useSyncExternalStore } from "react";
 
 import { desktop } from "@/lib/bridge";
 import type {
@@ -10,6 +9,7 @@ import type {
   NewAccountRequest,
   PiModel,
 } from "@/lib/types";
+import { useStoreSelector } from "@/lib/use-store-selector";
 import { appStore } from "@/stores/app-store";
 
 /**
@@ -303,10 +303,5 @@ export const accountsStore = {
 };
 
 export function useAccounts<T>(selector: (snapshot: AccountsStoreState) => T): T {
-  const snapshot = useSyncExternalStore(
-    accountsStore.subscribe,
-    accountsStore.getSnapshot,
-    accountsStore.getSnapshot,
-  );
-  return selector(snapshot);
+  return useStoreSelector(accountsStore.subscribe, accountsStore.getSnapshot, selector);
 }

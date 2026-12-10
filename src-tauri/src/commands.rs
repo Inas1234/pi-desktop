@@ -39,11 +39,15 @@ pub async fn initialize(
     tokio::task::spawn_blocking(move || terminals.close_all())
         .await
         .map_err(|error| AppError::Message(format!("Terminal cleanup failed: {error}")))?;
+    let manager = state.manager.clone();
+    let environment = tokio::task::spawn_blocking(move || manager.diagnose_pi())
+        .await
+        .map_err(|error| AppError::Message(format!("Pi check failed: {error}")))?;
     let config = state.manager.config.snapshot();
     Ok(BootstrapState {
         settings: config.settings,
         projects: config.projects,
-        environment: state.manager.diagnose_pi(),
+        environment,
         providers: state
             .manager
             .credentials
@@ -56,9 +60,14 @@ pub async fn initialize(
     })
 }
 
+/// Runs off the main thread: without an installed package manifest the check starts
+/// `pi --version`, which would otherwise freeze the window.
 #[tauri::command]
-pub fn diagnose_pi(state: State<'_, AppState>) -> PiEnvironmentReport {
-    state.manager.diagnose_pi()
+pub async fn diagnose_pi(state: State<'_, AppState>) -> AppResult<PiEnvironmentReport> {
+    let manager = state.manager.clone();
+    tokio::task::spawn_blocking(move || manager.diagnose_pi())
+        .await
+        .map_err(|error| AppError::Message(format!("Pi check failed: {error}")))
 }
 
 #[tauri::command]

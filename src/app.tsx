@@ -46,26 +46,39 @@ const PackageManagerDialog = lazy(() =>
 );
 
 export default function App() {
-  const snapshot = useAppStore((value) => value);
+  // Each field is its own subscription so a store publish re-renders the shell only when
+  // something it shows changed (not on every streamed delta of another project).
+  const loading = useAppStore((value) => value.loading);
+  const sidebarOpen = useAppStore((value) => value.sidebarOpen);
+  const environment = useAppStore((value) => value.environment);
+  const showReasoning = useAppStore((value) => value.settings.showReasoning);
+  const error = useAppStore((value) => value.error);
+  const notice = useAppStore((value) => value.notice);
+  const settingsOpen = useAppStore((value) => value.settingsOpen);
+  const commandPaletteOpen = useAppStore((value) => value.commandPaletteOpen);
+  const packagesOpen = useAppStore((value) => value.packagesOpen);
+  const shortcutsOpen = useAppStore((value) => Boolean(value.shortcutsOpen));
+  const contextFilesOpen = useAppStore((value) => Boolean(value.contextFilesOpen));
+  const project = useAppStore((value) =>
+    value.projects.find((item) => item.id === value.activeProjectId),
+  );
+  const runtime = useAppStore((value) => (project ? value.runtimes[project.id] : undefined));
   const [quickPath, setQuickPath] = useState<string | null>(null);
   const terminalMounted = useTerminalStore((value) => value.mounted);
   const dockOpen = useDockStore((value) => value.open);
-  const project = snapshot.projects.find((item) => item.id === snapshot.activeProjectId);
-  const runtime = project ? snapshot.runtimes[project.id] : undefined;
   // The Changes and Artifacts tabs need a project Pi can run in; the Browser tab does not.
-  const usable =
-    snapshot.environment?.compatible && project && runtime ? { project, runtime } : null;
+  const usable = environment?.compatible && project && runtime ? { project, runtime } : null;
   const workspaceRef = useRef<HTMLElement>(null);
   const shownSidebarOpen = useRef<boolean | null>(null);
 
   useLayoutEffect(() => {
-    if (snapshot.loading) return;
+    if (loading) return;
     const previous = shownSidebarOpen.current;
-    shownSidebarOpen.current = snapshot.sidebarOpen;
-    if (previous !== null && previous !== snapshot.sidebarOpen) {
-      glideWorkspace(workspaceRef.current, snapshot.sidebarOpen);
+    shownSidebarOpen.current = sidebarOpen;
+    if (previous !== null && previous !== sidebarOpen) {
+      glideWorkspace(workspaceRef.current, sidebarOpen);
     }
-  }, [snapshot.loading, snapshot.sidebarOpen]);
+  }, [loading, sidebarOpen]);
 
   useEffect(() => {
     void appStore.initialize();
@@ -151,7 +164,7 @@ export default function App() {
     if (typeof selected === "string") setQuickPath(selected);
   }
 
-  if (snapshot.loading) {
+  if (loading) {
     return (
       <div className="splash">
         <PiMark />
@@ -172,11 +185,11 @@ export default function App() {
           <div className="app-body">
             <Sidebar />
             <main className="workspace" ref={workspaceRef}>
-              {!snapshot.environment?.compatible ? (
+              {!environment?.compatible ? (
                 <div className="setup-state">
                   <span className="setup-marker">[!]</span>
-                  <h1>{setupHeadline(snapshot.environment)}</h1>
-                  <p>{snapshot.environment?.message ?? "Pi could not be diagnosed."}</p>
+                  <h1>{setupHeadline(environment)}</h1>
+                  <p>{environment?.message ?? "Pi could not be diagnosed."}</p>
                   <code>pnpm add -g @earendil-works/pi-coding-agent</code>
                   <div>
                     <Button variant="primary" onClick={() => appStore.setSettingsOpen(true)}>
@@ -241,7 +254,7 @@ export default function App() {
                     key={project.id}
                     project={project}
                     runtime={runtime}
-                    showReasoning={snapshot.settings.showReasoning}
+                    showReasoning={showReasoning}
                   />
                   <Composer project={project} runtime={runtime} />
                   <ExtensionDialog
@@ -259,17 +272,17 @@ export default function App() {
             {usable && <ArtifactsHost project={usable.project} runtime={usable.runtime} />}
             {dockOpen && <Dock project={usable?.project} runtime={usable?.runtime} />}
           </div>
-          {snapshot.error && (
+          {error && (
             <button type="button" className="app-toast error" onClick={() => appStore.clearError()}>
               <AlertTriangle size={14} />
-              <span>{snapshot.error}</span>
+              <span>{error}</span>
               <small>Dismiss</small>
             </button>
           )}
-          {snapshot.notice && (
+          {notice && (
             <button type="button" className="app-toast info" onClick={() => appStore.clearNotice()}>
               <Info size={14} aria-hidden />
-              <span>{snapshot.notice}</span>
+              <span>{notice}</span>
               <small>Dismiss</small>
             </button>
           )}
@@ -284,22 +297,22 @@ export default function App() {
             </button>
           )}
           <Suspense fallback={null}>
-            <ExitPresence open={snapshot.settingsOpen}>
+            <ExitPresence open={settingsOpen}>
               <SettingsDialog />
             </ExitPresence>
-            <ExitPresence open={snapshot.commandPaletteOpen}>
+            <ExitPresence open={commandPaletteOpen}>
               <CommandPalette />
             </ExitPresence>
             {project && (
-              <ExitPresence open={snapshot.packagesOpen}>
+              <ExitPresence open={packagesOpen}>
                 <PackageManagerDialog project={project} />
               </ExitPresence>
             )}
-            <ExitPresence open={Boolean(snapshot.shortcutsOpen)}>
+            <ExitPresence open={shortcutsOpen}>
               <ShortcutHelp />
             </ExitPresence>
             {project && (
-              <ExitPresence open={Boolean(snapshot.contextFilesOpen)}>
+              <ExitPresence open={contextFilesOpen}>
                 <ContextFilesDialog project={project} />
               </ExitPresence>
             )}

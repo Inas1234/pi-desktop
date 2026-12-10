@@ -20,6 +20,16 @@ use crate::{
 const MAX_SESSION_LINE_BYTES: usize = 32 * 1024 * 1024;
 const MAX_CACHED_SESSION_INDEXES: usize = 32;
 static SESSION_INDEXES: OnceLock<RwLock<SessionIndexCache>> = OnceLock::new();
+/// Summaries are re-read only for session files whose size or modification time changed, so
+/// refreshing the session list does not re-parse every transcript on disk.
+const MAX_CACHED_SUMMARIES: usize = 4096;
+static SESSION_SUMMARIES: OnceLock<RwLock<HashMap<PathBuf, CachedSummary>>> = OnceLock::new();
+
+struct CachedSummary {
+    len: u64,
+    modified: Option<SystemTime>,
+    summary: SessionSummary,
+}
 
 #[derive(Default)]
 struct SessionIndexCache {
@@ -519,6 +529,38 @@ pub(crate) fn read_summary(
 ) -> AppResult<SessionSummary> {
     let file = File::open(path)?;
     let metadata = file.metadata()?;
+    let (len, modified) = (metadata.len(), metadata.modified().ok());
+    let cache = SESSION_SUMMARIES.get_or_init(|| RwLock::new(HashMap::new()));
+    if let Some(cached) = cache.read().get(path)
+        && cached.len == len
+        && cached.modified == modified
+    {
+        let mut summary = cached.summary.clone();
+        summary.is_active = active_session.is_some_and(|active| same_path(active, path));
+        return Ok(summary);
+    }
+    let summary = parse_summary(file, &metadata, path, active_session)?;
+    let mut cache = cache.write();
+    if cache.len() >= MAX_CACHED_SUMMARIES {
+        cache.clear();
+    }
+    cache.insert(
+        path.to_path_buf(),
+        CachedSummary {
+            len,
+            modified,
+            summary: summary.clone(),
+        },
+    );
+    Ok(summary)
+}
+
+fn parse_summary(
+    file: File,
+    metadata: &fs::Metadata,
+    path: &Path,
+    active_session: Option<&Path>,
+) -> AppResult<SessionSummary> {
     let mut reader = BufReader::new(file);
     let mut buffer = Vec::new();
     let mut id = path
@@ -634,6 +676,11 @@ pub(crate) fn truncate(value: &str, max_chars: usize) -> String {
 }
 
 fn same_path(left: &Path, right: &Path) -> bool {
+    // Canonicalising costs two filesystem calls; a different file name cannot be the same file.
+    let name = |path: &Path| path.file_name().map(|name| name.to_ascii_lowercase());
+    if name(left) != name(right) {
+        return false;
+    }
     match (fs::canonicalize(left), fs::canonicalize(right)) {
         (Ok(left), Ok(right)) => left == right,
         _ => left == right,
@@ -728,6 +775,36 @@ mod tests {
             encode_project_path(Path::new("/home/pi/project")),
             "--home-pi-project--"
         );
+    }
+
+    #[test]
+    fn reuses_cached_summaries_until_the_session_file_changes() {
+        let mut file = NamedTempFile::new().unwrap();
+        writeln!(
+            file,
+            r#"{{"type":"message","message":{{"role":"user","content":"first"}}}}"#
+        )
+        .unwrap();
+        file.flush().unwrap();
+        let first = read_summary(file.path(), None).unwrap();
+        assert_eq!(first.message_count, 1);
+        assert!(!first.is_active);
+        // A cached summary still reports whether it is the active session.
+        assert!(
+            read_summary(file.path(), Some(file.path()))
+                .unwrap()
+                .is_active
+        );
+
+        writeln!(
+            file,
+            r#"{{"type":"message","message":{{"role":"assistant","content":"reply"}}}}"#
+        )
+        .unwrap();
+        file.flush().unwrap();
+        let second = read_summary(file.path(), None).unwrap();
+        assert_eq!(second.message_count, 2);
+        assert_eq!(second.preview.as_deref(), Some("first"));
     }
 
     #[test]

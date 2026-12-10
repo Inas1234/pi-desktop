@@ -107,8 +107,13 @@ src/
     sidebar.tsx            Projects and Pi sessions
     dock.tsx               Right-side dock: Changes, Browser, Artifacts tabs
     extension-dialog.tsx   Pi extension UI requests
-    settings-dialog.tsx    App, project, Pi, and credentials settings
+    settings-dialog.tsx    Two-pane settings shell (category nav + one mounted pane)
+    settings/              Settings panes, pane anatomy, open-on-pane requests
+    model-picker.tsx       Model menu with per-model thinking/details submenus
+    provider-icon.tsx      Monochrome provider marks with a monogram fallback
   lib/bridge.ts            Tauri invoke/channel boundary
+  lib/models.ts            Tolerant readers for Pi model fields (cost, input, limits)
+  lib/use-store-selector.ts  Selective external-store subscriptions (re-render on slice change)
   lib/changes.ts           Patch parsing, chat file attribution, syntax-light highlighting
   lib/slash-commands.ts    Desktop commands merged with Pi commands
   lib/types.ts             Shared frontend models
@@ -125,7 +130,7 @@ src-tauri/src/
   manager.rs               Processes, RPC, batching, recovery, idle reaper
   models.rs                Serializable models and events
   providers.rs             Provider environment-key registry
-  sessions.rs              Session resolution, metadata, offsets, paging
+  sessions.rs              Session resolution, cached metadata, offsets, paging
   windows_job.rs           Windows process-tree ownership
 ```
 

@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -80,6 +80,61 @@ describe("Composer command catalog", () => {
 
     expect(screen.getByRole("textbox", { name: "Message Pi" })).toBeDisabled();
     expect(screen.getByText("Opening session...")).toBeVisible();
+  });
+
+  it("opens the model menu from the Ctrl+L event and from its control", async () => {
+    const runtime = createRuntime();
+    runtime.models = [{ id: "gpt-5", name: "GPT-5", provider: "openai", reasoning: true }];
+    runtime.state = { model: runtime.models[0], thinkingLevel: "low" };
+    const user = userEvent.setup();
+    render(<Composer project={project} runtime={runtime} />);
+
+    expect(screen.getByTitle("Choose account and model (Ctrl+L)")).toHaveTextContent("GPT-5");
+    act(() => {
+      window.dispatchEvent(new Event("pi:model-picker"));
+    });
+
+    expect(await screen.findByRole("textbox", { name: "Search models" })).toBeVisible();
+    expect(screen.getByRole("menuitem", { name: /GPT-5/ })).toBeVisible();
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(screen.queryByRole("textbox", { name: "Search models" })).not.toBeInTheDocument(),
+    );
+  });
+
+  it("labels the thinking control and cycles it with Shift+Tab", async () => {
+    const runtime = createRuntime();
+    runtime.state = {
+      model: { id: "gpt-5", provider: "openai", reasoning: true },
+      thinkingLevel: "high",
+    };
+    const setThinking = vi.spyOn(appStore, "setThinking").mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<Composer project={project} runtime={runtime} />);
+
+    expect(screen.getByRole("button", { name: "Thinking: High" })).toBeEnabled();
+    await user.click(screen.getByRole("textbox", { name: "Message Pi" }));
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(setThinking).toHaveBeenCalledWith("project", "xhigh");
+
+    await user.click(screen.getByRole("button", { name: "Thinking: High" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Off" }));
+    expect(setThinking).toHaveBeenLastCalledWith("project", "off");
+  });
+
+  it("disables thinking for a model that cannot reason", async () => {
+    const runtime = createRuntime();
+    runtime.state = { model: { id: "small", provider: "openai", reasoning: false } };
+    const setThinking = vi.spyOn(appStore, "setThinking").mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    render(<Composer project={project} runtime={runtime} />);
+
+    expect(
+      screen.getByRole("button", { name: "Thinking is not available for this model" }),
+    ).toBeDisabled();
+    await user.click(screen.getByRole("textbox", { name: "Message Pi" }));
+    await user.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(setThinking).not.toHaveBeenCalled();
   });
 
   it("keeps input disabled during a concurrent new-session handoff", () => {

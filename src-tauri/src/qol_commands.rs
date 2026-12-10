@@ -164,11 +164,14 @@ pub async fn search_project_files(
 }
 
 #[tauri::command]
-pub fn list_context_files(
+pub async fn list_context_files(
     project_id: String,
     state: State<'_, AppState>,
 ) -> AppResult<Vec<ContextFile>> {
-    Ok(project_context::list(&project(&state, &project_id)?))
+    let project = project(&state, &project_id)?;
+    tokio::task::spawn_blocking(move || project_context::list(&project))
+        .await
+        .map_err(join_error)
 }
 
 #[tauri::command]
@@ -201,7 +204,7 @@ pub async fn write_context_file(
 
 /// Receives raw image bytes (an IPC binary body) for a pasted clipboard image.
 #[tauri::command]
-pub fn save_pasted_image(request: Request<'_>) -> AppResult<String> {
+pub async fn save_pasted_image(request: Request<'_>) -> AppResult<String> {
     let InvokeBody::Raw(bytes) = request.body() else {
         return Err(AppError::Message("Expected image bytes".into()));
     };

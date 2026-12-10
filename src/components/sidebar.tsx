@@ -25,7 +25,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { desktop } from "@/lib/bridge";
-import type { ChatMarks, SessionSummary } from "@/lib/types";
+import type { ChatMarks, ProjectRuntime, SessionSummary } from "@/lib/types";
+import { recordOfShallowEqual } from "@/lib/use-store-selector";
 import { appStore, useAppStore } from "@/stores/app-store";
 import { terminalStore } from "@/stores/terminal-store";
 
@@ -75,11 +76,46 @@ export function organizeSessions(
   };
 }
 
+type SidebarRuntime = Pick<
+  ProjectRuntime,
+  | "sessions"
+  | "sessionsLoaded"
+  | "sessionsLoading"
+  | "sessionsError"
+  | "sessionSwitchingTo"
+  | "sessionTransitionPending"
+  | "connection"
+  | "isStreaming"
+  | "sessionActivity"
+>;
+
+function sidebarRuntimes(runtimes: Record<string, ProjectRuntime>): Record<string, SidebarRuntime> {
+  const result: Record<string, SidebarRuntime> = {};
+  for (const [id, runtime] of Object.entries(runtimes)) {
+    result[id] = {
+      sessions: runtime.sessions,
+      sessionsLoaded: runtime.sessionsLoaded,
+      sessionsLoading: runtime.sessionsLoading,
+      sessionsError: runtime.sessionsError,
+      sessionSwitchingTo: runtime.sessionSwitchingTo,
+      sessionTransitionPending: runtime.sessionTransitionPending,
+      connection: runtime.connection,
+      isStreaming: runtime.isStreaming,
+      sessionActivity: runtime.sessionActivity,
+    };
+  }
+  return result;
+}
+
 export function Sidebar() {
   const openSidebar = useAppStore((snapshot) => snapshot.sidebarOpen);
   const projects = useAppStore((snapshot) => snapshot.projects);
   const activeProjectId = useAppStore((snapshot) => snapshot.activeProjectId);
-  const runtimes = useAppStore((snapshot) => snapshot.runtimes);
+  // Only the runtime fields the sidebar shows, so streamed text does not re-render it.
+  const runtimes = useAppStore(
+    (snapshot) => sidebarRuntimes(snapshot.runtimes),
+    recordOfShallowEqual,
+  );
   const chatMarks = useAppStore((snapshot) => snapshot.chatMarks);
   const activeProject = projects.find((project) => project.id === activeProjectId);
   const [query, setQuery] = useState("");

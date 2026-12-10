@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { memo, useEffect, useMemo, useState } from "react";
 import { ArtifactPreviewButtons } from "@/components/artifacts-host";
 import { Markdown } from "@/components/lazy-markdown";
 import { StructuredData } from "@/components/structured-data";
@@ -111,7 +111,7 @@ function GenericToolCard({ tool }: { tool: ToolItem }) {
   );
 }
 
-export function ToolCard({ tool }: { tool: ToolItem }) {
+export const ToolCard = memo(function ToolCard({ tool }: { tool: ToolItem }) {
   const subagents = useMemo(() => subagentGroupFromTool(tool), [tool]);
   return subagents ? <SubagentCard group={subagents} /> : <GenericToolCard tool={tool} />;
-}
+});

@@ -4,17 +4,21 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { open } from "@tauri-apps/plugin-dialog";
 import {
   ArrowUp,
+  Check,
   ChevronDown,
   CircleStop,
   File as FileIcon,
   Folder,
   ImagePlus,
+  Lightbulb,
   Paperclip,
   X,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 
 import { AccountModelLabel } from "@/components/account-picker";
+import { ProviderIcon } from "@/components/provider-icon";
+import { requestSettingsPane } from "@/components/settings/pane-request";
 import { Button } from "@/components/ui/button";
 import { ExitPresence } from "@/components/ui/exit-presence";
 import {
@@ -32,6 +36,7 @@ import {
   applyMention,
   isImagePath,
 } from "@/lib/mentions";
+import { supportsThinking, THINKING_LEVELS, thinkingLabel } from "@/lib/models";
 import { qolDesktop } from "@/lib/qol-bridge";
 import {
   desktopSlashCommand,
@@ -46,7 +51,6 @@ import { dockStore } from "@/stores/dock-store";
 const MAX_IMAGES_PER_PROMPT = 8;
 const MAX_PASTED_IMAGE_BYTES = 20 * 1024 * 1024;
 
-const levels: ThinkingLevel[] = ["off", "minimal", "low", "medium", "high", "xhigh", "max"];
 const ModelPicker = lazy(() =>
   import("@/components/model-picker").then((module) => ({ default: module.ModelPicker })),
 );
@@ -91,6 +95,8 @@ export function Composer({
   const [activeMentionIndex, setActiveMentionIndex] = useState(0);
   const [dragging, setDragging] = useState(false);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  // Set when the model menu was opened from the keyboard shortcut or a slash command.
+  const modelOpenedFromEditor = useRef(false);
   const loadedKey = useRef(key);
   const prefilled = useRef(false);
   const mentionRequest = useRef(0);
@@ -102,6 +108,7 @@ export function Composer({
       : "Opening session..."
     : "Opening session...";
   const thinking = runtime.state.thinkingLevel ?? "off";
+  const canThink = supportsThinking(model);
   const pending = runtime.state.pendingMessageCount ?? 0;
   const context = contextPercent(runtime);
   const widgets = Object.entries(runtime.widgets);
@@ -153,7 +160,10 @@ export function Composer({
   }, [text]);
 
   useEffect(() => {
-    const openPicker = () => setModelOpen(true);
+    const openPicker = () => {
+      modelOpenedFromEditor.current = true;
+      setModelOpen(true);
+    };
     window.addEventListener("pi:model-picker", openPicker);
     return () => window.removeEventListener("pi:model-picker", openPicker);
   }, []);
@@ -300,7 +310,11 @@ export function Composer({
     updateText("");
     setImages([]);
     if (command === "new") void appStore.newSession(project.id);
-    if (command === "model") setModelOpen(true);
+    if (command === "model") {
+      modelOpenedFromEditor.current = true;
+      setModelOpen(true);
+    }
+    if (command === "login") requestSettingsPane("accounts");
     if (command === "settings" || command === "login") appStore.setSettingsOpen(true);
     if (command === "packages") appStore.setPackagesOpen(true);
     if (command === "export") void appStore.exportChat(project.id);
@@ -348,8 +362,9 @@ export function Composer({
   }
 
   function cycleThinking() {
-    const index = Math.max(0, levels.indexOf(thinking));
-    void appStore.setThinking(project.id, levels[(index + 1) % levels.length]);
+    if (!canThink) return;
+    const index = Math.max(0, THINKING_LEVELS.indexOf(thinking));
+    void appStore.setThinking(project.id, THINKING_LEVELS[(index + 1) % THINKING_LEVELS.length]);
   }
 
   return (
@@ -555,34 +570,84 @@ export function Composer({
             >
               <Paperclip size={15} />
             </Button>
-            <button
-              type="button"
-              className="text-control"
-              onClick={() => setModelOpen(true)}
-              title="Choose account and model (Ctrl+L)"
+            <DropdownMenu.Root
+              open={modelOpen}
+              onOpenChange={(open) => {
+                if (open) modelOpenedFromEditor.current = false;
+                setModelOpen(open);
+              }}
             >
-              <AccountModelLabel projectId={project.id} model={model} />
-              <ChevronDown size={12} />
-            </button>
-            <DropdownMenu.Root>
               <DropdownMenu.Trigger asChild>
-                <button type="button" className="text-control" title="Thinking level (Shift+Tab)">
-                  <span>think:{thinking}</span>
-                  <ChevronDown size={12} />
+                <button
+                  type="button"
+                  className="text-control model-control"
+                  title="Choose account and model (Ctrl+L)"
+                >
+                  {model && <ProviderIcon provider={model.provider} size={12} />}
+                  <AccountModelLabel projectId={project.id} model={model} />
+                  <ChevronDown size={12} aria-hidden="true" />
+                </button>
+              </DropdownMenu.Trigger>
+              <ExitPresence open={modelOpen}>
+                <Suspense fallback={null}>
+                  <ModelPicker
+                    projectId={project.id}
+                    models={runtime.models}
+                    selected={model}
+                    thinking={thinking}
+                    onOpenChange={setModelOpen}
+                    onCloseAutoFocus={(event) => {
+                      // Opened from the editor: hand the caret back instead of the button.
+                      if (!modelOpenedFromEditor.current) return;
+                      event.preventDefault();
+                      textarea.current?.focus();
+                    }}
+                  />
+                </Suspense>
+              </ExitPresence>
+            </DropdownMenu.Root>
+            <DropdownMenu.Root>
+              <DropdownMenu.Trigger asChild disabled={!canThink}>
+                <button
+                  type="button"
+                  className="text-control thinking-control"
+                  aria-label={
+                    canThink
+                      ? `Thinking: ${thinkingLabel(thinking)}`
+                      : "Thinking is not available for this model"
+                  }
+                  title={
+                    canThink ? "Thinking level (Shift+Tab)" : "This model does not support thinking"
+                  }
+                >
+                  <Lightbulb size={12} aria-hidden="true" />
+                  <span>{canThink ? thinkingLabel(thinking) : "No thinking"}</span>
+                  <ChevronDown size={12} aria-hidden="true" />
                 </button>
               </DropdownMenu.Trigger>
               <DropdownMenu.Portal>
-                <DropdownMenu.Content className="menu-content" sideOffset={8} align="start">
-                  {levels.map((level) => (
-                    <DropdownMenu.Item
-                      className="menu-item"
-                      data-active={thinking === level}
-                      key={level}
-                      onSelect={() => void appStore.setThinking(project.id, level)}
-                    >
-                      {level === "off" ? "Off" : level[0].toUpperCase() + level.slice(1)}
-                    </DropdownMenu.Item>
-                  ))}
+                <DropdownMenu.Content
+                  className="menu-content thinking-menu"
+                  side="top"
+                  sideOffset={8}
+                  align="start"
+                >
+                  <DropdownMenu.Label className="model-menu-label">Thinking</DropdownMenu.Label>
+                  <DropdownMenu.RadioGroup
+                    value={thinking}
+                    onValueChange={(level) =>
+                      void appStore.setThinking(project.id, level as ThinkingLevel)
+                    }
+                  >
+                    {THINKING_LEVELS.map((level) => (
+                      <DropdownMenu.RadioItem className="menu-item" value={level} key={level}>
+                        {thinkingLabel(level)}
+                        <DropdownMenu.ItemIndicator className="menu-item-check">
+                          <Check size={12} aria-hidden="true" />
+                        </DropdownMenu.ItemIndicator>
+                      </DropdownMenu.RadioItem>
+                    ))}
+                  </DropdownMenu.RadioGroup>
                 </DropdownMenu.Content>
               </DropdownMenu.Portal>
             </DropdownMenu.Root>
@@ -640,18 +705,6 @@ export function Composer({
           tokens
         </span>
       )}
-      <ExitPresence open={modelOpen}>
-        <Suspense fallback={null}>
-          <ModelPicker
-            open={modelOpen}
-            onOpenChange={setModelOpen}
-            models={runtime.models}
-            selected={model}
-            onSelect={(next) => void appStore.setModel(project.id, next.provider, next.id)}
-            projectId={project.id}
-          />
-        </Suspense>
-      </ExitPresence>
     </div>
   );
 }
