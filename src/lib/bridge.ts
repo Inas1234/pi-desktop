@@ -104,12 +104,12 @@ export const desktop = {
       before,
       limit,
     }),
-  sendPrompt: (projectId: string, text: string, paths: string[]) =>
-    call<void>("send_prompt", { projectId, text, images: paths.map((path) => ({ path })) }),
-  steer: (projectId: string, text: string, paths: string[]) =>
-    call<void>("steer", { projectId, text, images: paths.map((path) => ({ path })) }),
-  followUp: (projectId: string, text: string, paths: string[]) =>
-    call<void>("follow_up", { projectId, text, images: paths.map((path) => ({ path })) }),
+  sendPrompt: (projectId: string, text: string, attachments: string[]) =>
+    call<void>("send_prompt", { projectId, text, images: attachments.map((path) => ({ path })) }),
+  steer: (projectId: string, text: string, attachments: string[]) =>
+    call<void>("steer", { projectId, text, images: attachments.map((path) => ({ path })) }),
+  followUp: (projectId: string, text: string, attachments: string[]) =>
+    call<void>("follow_up", { projectId, text, images: attachments.map((path) => ({ path })) }),
   abort: (projectId: string) => call<void>("abort", { projectId }),
   listModels: (projectId: string) => call<PiModel[]>("list_models", { projectId }),
   setModel: (projectId: string, provider: string, modelId: string) =>

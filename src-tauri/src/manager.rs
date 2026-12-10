@@ -23,6 +23,7 @@ use tokio::{
 use uuid::Uuid;
 
 use crate::{
+    attachments,
     config::ConfigStore,
     connectors,
     credentials::CredentialStore,
@@ -39,7 +40,6 @@ pub use qol::{Attention, AttentionHook, AttentionKind};
 
 const MAX_RPC_RECORD_BYTES: usize = 32 * 1024 * 1024;
 const MAX_IMAGE_BYTES: u64 = 20 * 1024 * 1024;
-const MAX_IMAGES_PER_PROMPT: usize = 8;
 const MAX_STDERR_LINES: usize = 200;
 const MAX_STDERR_LINE_BYTES: usize = 64 * 1024;
 const MAX_BLOCKING_DIALOGS: usize = 16;
@@ -677,21 +677,31 @@ impl ProjectManager {
         images: Vec<PromptImage>,
     ) -> AppResult<()> {
         if text.trim().is_empty() && images.is_empty() {
-            return Err(AppError::Message("A message or image is required".into()));
+            return Err(AppError::Message(
+                "A message or an attachment is required".into(),
+            ));
         }
-        if images.len() > MAX_IMAGES_PER_PROMPT {
-            return Err(AppError::Message(format!(
-                "Attach no more than {MAX_IMAGES_PER_PROMPT} images at once"
-            )));
-        }
+        // Any attached file: images go as image blocks, text documents are inlined the way
+        // Pi's own CLI inlines `@file` arguments, and other files are named for the agent.
+        let paths = images
+            .into_iter()
+            .map(|image| image.path)
+            .collect::<Vec<_>>();
+        let (message, encoded) = tokio::task::spawn_blocking(move || -> AppResult<_> {
+            let attached = attachments::build_prompt_attachments(&paths)?;
+            let encoded = attached
+                .images
+                .iter()
+                .map(|path| encode_image(path))
+                .collect::<AppResult<Vec<_>>>()?;
+            Ok((format!("{}{text}", attached.prefix), encoded))
+        })
+        .await
+        .map_err(|error| AppError::Message(error.to_string()))??;
         let mut command = Map::new();
         command.insert("type".into(), Value::String(command_type.to_owned()));
-        command.insert("message".into(), Value::String(text));
-        if !images.is_empty() {
-            let encoded = images
-                .iter()
-                .map(|image| encode_image(&image.path))
-                .collect::<AppResult<Vec<_>>>()?;
+        command.insert("message".into(), Value::String(message));
+        if !encoded.is_empty() {
             command.insert("images".into(), Value::Array(encoded));
         }
         let runtime = self.active_runtime(project_id).await?;
