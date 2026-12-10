@@ -128,7 +128,7 @@ export function FilesPanel({ project, runtime }: FilesPanelProps) {
                 title={file.path}
                 onClick={() => void filesStore.setActive(file.path)}
               >
-                {fileName(file.path)}
+                <span className="files-tab-name">{fileName(file.path)}</span>
                 {file.dirty && (
                   <span className="files-dirty" role="img" aria-label="unsaved edits">
                     ●
@@ -159,10 +159,10 @@ export function FilesPanel({ project, runtime }: FilesPanelProps) {
       {current?.conflict && (
         <div className="files-conflict" role="alert">
           <span>Pi changed this file on disk.</span>
-          <Button variant="ghost" size="compact" onClick={() => void filesStore.reload()}>
+          <Button variant="ghost" size="sm" onClick={() => void filesStore.reload()}>
             Reload
           </Button>
-          <Button variant="ghost" size="compact" onClick={() => void filesStore.overwrite()}>
+          <Button variant="ghost" size="sm" onClick={() => void filesStore.overwrite()}>
             Overwrite
           </Button>
         </div>
@@ -226,7 +226,7 @@ function FileActions({
       {editable && (
         <Button
           variant="ghost"
-          size="compact"
+          size="sm"
           aria-pressed={editing}
           title={editing ? "Stop editing (Esc)" : "Edit"}
           onClick={() => filesStore.setEditing(!editing)}
@@ -439,7 +439,7 @@ function FileNotice({
       <p>{reason}</p>
       <Button
         variant="ghost"
-        size="compact"
+        size="sm"
         onClick={() =>
           void desktop
             .openChangedFile(project.id, path)

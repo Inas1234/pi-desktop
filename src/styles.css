@@ -1306,8 +1306,12 @@ textarea {
 .tool-card[data-status="error"] {
   border-color: color-mix(in srgb, var(--error) 45%, var(--border));
 }
+/* A file path that opens in the Files tab. The underline is the affordance; a path set as
+   inline code keeps its chip and carries the underline inside it. */
 .file-link {
+  max-width: 100%;
   border: 0;
+  border-radius: 2px;
   padding: 0;
   background: none;
   color: inherit;
@@ -1315,11 +1319,25 @@ textarea {
   text-align: inherit;
   text-decoration: underline;
   text-decoration-color: var(--faint);
+  text-decoration-thickness: 1px;
   text-underline-offset: 2px;
-  cursor: pointer;
+  overflow-wrap: anywhere;
+  transition: text-decoration-color var(--motion-instant) var(--motion-ease);
+}
+.file-link .inline-code {
+  text-decoration: inherit;
+  transition:
+    background-color var(--motion-instant) var(--motion-ease),
+    border-color var(--motion-instant) var(--motion-ease);
 }
 .file-link:hover {
   text-decoration-color: currentColor;
+}
+.file-link:hover .inline-code {
+  background: var(--hover);
+}
+.file-link:active .inline-code {
+  border-color: var(--ring);
 }
 .file-link:focus-visible {
   outline: 1px solid var(--ring);
@@ -1338,10 +1356,16 @@ textarea {
   border: 0;
   background: transparent;
   color: var(--muted);
+  transition:
+    color var(--motion-instant) var(--motion-ease),
+    background-color var(--motion-instant) var(--motion-ease);
 }
 .tool-open-file:hover {
   background: var(--hover);
   color: var(--fg);
+}
+.tool-open-file:active {
+  background: var(--border);
 }
 .tool-open-file:focus-visible {
   outline: 1px solid var(--ring);
@@ -2008,12 +2032,11 @@ textarea {
   gap: 5px;
   margin-bottom: 6px;
 }
+/* A block box, not a flex row, so a long name ends in an ellipsis. */
 .message-attachment {
-  display: inline-flex;
+  display: inline-block;
   max-width: 100%;
   height: 22px;
-  align-items: center;
-  gap: 5px;
   overflow: hidden;
   border: 1px solid var(--border);
   border-radius: 2px;
@@ -2022,15 +2045,27 @@ textarea {
   color: var(--muted);
   font: inherit;
   font-size: 9px;
+  line-height: 20px;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.message-attachment svg {
+  display: inline-block;
+  margin: -2px 5px 0 0;
+  vertical-align: middle;
+}
 button.message-attachment {
-  cursor: pointer;
+  transition:
+    color var(--motion-instant) var(--motion-ease),
+    background-color var(--motion-instant) var(--motion-ease),
+    border-color var(--motion-instant) var(--motion-ease);
 }
 button.message-attachment:hover {
   background: var(--hover);
   color: var(--fg);
+}
+button.message-attachment:active {
+  border-color: var(--ring);
 }
 button.message-attachment:focus-visible {
   outline: 1px solid var(--ring);
@@ -5801,13 +5836,15 @@ button.message-attachment:focus-visible {
    Files tab (files-panel.tsx): open-file strip, quick open, viewer, editor
    ========================================================================== */
 .files-panel {
-  /* Shares the diff view's syntax-light tokens (.syntax-*). */
+  /* Shares the diff view's syntax-light tokens (.syntax-*) and gutter tone. */
   --changes-dim: color-mix(in srgb, var(--muted) 80%, var(--fg));
   display: flex;
+  min-width: 0;
   min-height: 0;
   flex: 1;
   flex-direction: column;
 }
+/* Same 30px band as .changes-toolbar. */
 .files-toolbar {
   display: flex;
   height: 30px;
@@ -5818,50 +5855,82 @@ button.message-attachment:focus-visible {
   border-bottom: 1px solid var(--border);
   white-space: nowrap;
 }
+.files-toolbar > button:active:not(:disabled),
+.files-actions button:active:not(:disabled),
+.files-conflict button:active:not(:disabled),
+.files-notice button:active:not(:disabled) {
+  background: var(--border);
+  color: var(--fg);
+}
+/* Pulled down one pixel, like .dock-tabs, so the showing file's underline
+   replaces the hairline beneath it. Selection is the underline, not colour alone. */
 .files-tabs {
   display: flex;
   min-width: 0;
   flex: 1;
   align-items: stretch;
   align-self: stretch;
+  margin-bottom: -1px;
   overflow-x: auto;
   scrollbar-width: none;
 }
+/* Tabs shrink to 96px before the strip scrolls, so a narrow dock keeps the showing
+   file's name and close button in view. */
 .files-tab {
   display: flex;
-  flex: none;
-  align-items: center;
+  min-width: 96px;
+  flex: 0 1 auto;
+  align-items: stretch;
   border-right: 1px solid var(--border);
+  border-bottom: 1px solid transparent;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 10px;
+  font-weight: 500;
+  transition: color var(--motion-instant) var(--motion-ease);
+}
+.files-tab:first-child {
+  border-left: 1px solid var(--border);
+}
+.files-tab:hover,
+.files-tab[data-active] {
+  color: var(--fg);
 }
 .files-tab[data-active] {
-  background: var(--hover);
-  color: var(--fg);
+  border-bottom-color: var(--fg);
 }
 .files-tab button {
   display: flex;
-  height: 100%;
   align-items: center;
-  gap: 4px;
+  gap: 5px;
   border: 0;
-  background: none;
+  background: transparent;
   color: inherit;
   font: inherit;
-  cursor: pointer;
+  transition:
+    color var(--motion-instant) var(--motion-ease),
+    background-color var(--motion-instant) var(--motion-ease);
 }
-.files-tab button:first-child {
+.files-tab button:active {
+  background: var(--hover);
+}
+.files-tab [role="tab"] {
+  min-width: 0;
   max-width: 180px;
-  overflow: hidden;
+  flex: 1;
   padding: 0 4px 0 10px;
+}
+.files-tab-name {
+  min-width: 0;
+  overflow: hidden;
   text-overflow: ellipsis;
 }
 .files-tab-close {
-  padding: 0 8px 0 2px;
+  flex: none;
+  padding: 0 8px 0 4px;
   color: var(--faint);
 }
 .files-tab-close:hover,
-.files-tab button:focus-visible {
+.files-tab-close:focus-visible {
   color: var(--fg);
 }
 .files-tab button:focus-visible {
@@ -5869,6 +5938,7 @@ button.message-attachment:focus-visible {
   outline-offset: -1px;
 }
 .files-dirty {
+  flex: none;
   color: var(--warning);
   font-size: 8px;
 }
@@ -5880,6 +5950,7 @@ button.message-attachment:focus-visible {
 }
 .files-actions [aria-pressed] {
   height: 22px;
+  margin-right: 4px;
   padding: 0 8px;
   border-color: var(--border);
 }
@@ -5896,63 +5967,101 @@ button.message-attachment:focus-visible {
   border-bottom: 1px solid var(--border);
 }
 .files-quick-input {
+  width: 100%;
   height: 30px;
   flex: none;
   padding: 0 12px;
   border: 0;
   border-bottom: 1px solid var(--border);
+  border-radius: 0;
   background: var(--canvas);
   color: var(--fg);
   font: inherit;
-  font-size: 12px;
+  font-size: 11px;
   outline: none;
+  transition: border-color var(--motion-instant) var(--motion-ease);
+}
+.files-quick-input::placeholder {
+  color: var(--faint);
 }
 .files-quick-input:focus-visible {
   border-bottom-color: var(--ring);
 }
+/* The last hairline is the panel's own, so an empty list does not double it. */
+.files-quick-open:has(.files-quick-results:empty) .files-quick-input {
+  border-bottom-color: transparent;
+}
+.files-quick-open:has(.files-quick-results:empty) .files-quick-input:focus-visible {
+  border-bottom-color: var(--ring);
+}
 .files-quick-results {
+  min-height: 0;
   overflow: auto;
 }
+/* 24px rows, as in the Changes file list. */
 .files-quick-item {
   display: flex;
+  height: 24px;
   align-items: baseline;
   gap: 8px;
-  padding: 3px 12px;
-  font-size: 11px;
-  cursor: pointer;
+  padding: 0 12px;
+  font-size: 10px;
+  line-height: 24px;
+  white-space: nowrap;
 }
 .files-quick-item[aria-selected="true"],
 .files-quick-item:hover {
   background: var(--hover);
 }
+.files-quick-item:active {
+  background: color-mix(in srgb, var(--border) 55%, var(--hover));
+}
 .files-quick-name {
+  flex: none;
+  max-width: 60%;
+  overflow: hidden;
   color: var(--fg);
+  text-overflow: ellipsis;
 }
 .files-quick-path {
+  min-width: 0;
   overflow: hidden;
   color: var(--faint);
-  font-size: 10px;
+  font-size: 9px;
   text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .files-quick-empty {
+  max-width: 56ch;
   margin: 0;
   padding: 10px 12px;
   color: var(--muted);
   font-size: 11px;
+  line-height: 1.6;
 }
+/* The message wraps before the actions do, so both stay reachable in a narrow dock. */
 .files-conflict {
   display: flex;
+  min-height: 30px;
   flex: none;
   align-items: center;
-  gap: 8px;
+  gap: 4px;
   padding: 4px 6px 4px 12px;
   border-bottom: 1px solid var(--border);
   color: var(--warning);
-  font-size: 11px;
+  font-size: 10px;
+  line-height: 1.5;
 }
 .files-conflict span {
-  margin-right: auto;
+  min-width: 0;
+  flex: 1;
+  margin-right: 4px;
+}
+.files-conflict button,
+.files-notice button {
+  height: 22px;
+  flex: none;
+  padding: 0 8px;
+  border-color: var(--border);
 }
 .files-view {
   position: relative;
@@ -5967,10 +6076,15 @@ button.message-attachment:focus-visible {
   outline: 1px solid var(--ring);
   outline-offset: -1px;
 }
+.files-view::-webkit-scrollbar-corner,
+.files-editor-text::-webkit-scrollbar-corner {
+  background: transparent;
+}
 .files-canvas {
   position: relative;
   min-width: 100%;
 }
+/* Rows are absolutely positioned by the virtualizer: 18px tall, never wrapped. */
 .files-row {
   position: absolute;
   top: 0;
@@ -5985,21 +6099,30 @@ button.message-attachment:focus-visible {
 .files-row[data-target] {
   background: var(--hover);
 }
-.files-num {
+/* The viewer sets the number column's width in ch (digits + 1); the editor gutter sizes to
+   its digits and adds the same 1ch on the left. Both then add 10px on the right, so the code
+   starts at the same x in either mode and nothing shifts when editing starts. */
+.files-num,
+.files-editor-gutter {
   flex: none;
-  padding: 0 10px 0 6px;
-  color: var(--faint);
-  font-size: 10px;
+  color: var(--changes-dim);
+  font-size: 9px;
   font-variant-numeric: tabular-nums;
   text-align: right;
   user-select: none;
+}
+.files-num {
+  box-sizing: content-box;
+  padding-right: 10px;
 }
 .files-row[data-target] .files-num {
   color: var(--info);
 }
 .files-code {
-  padding-right: 12px;
+  padding-right: 16px;
+  font: inherit;
 }
+/* The textarea has no border to carry focus, so the editing surface takes the ring. */
 .files-editor {
   display: flex;
   min-height: 0;
@@ -6008,22 +6131,24 @@ button.message-attachment:focus-visible {
   font-size: 11px;
   line-height: 18px;
 }
+.files-editor:focus-within {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+/* The bottom padding stands in for the textarea's horizontal scrollbar, so the last
+   numbers still line up when it is scrolled to the end. */
 .files-editor-gutter {
-  flex: none;
   overflow: hidden;
-  padding: 0 10px 0 6px;
-  color: var(--faint);
-  font-size: 10px;
-  font-variant-numeric: tabular-nums;
-  text-align: right;
+  padding: 0 10px 6px 1ch;
   white-space: pre;
-  user-select: none;
 }
 .files-editor-text {
   min-width: 0;
   flex: 1;
-  padding: 0 12px 0 0;
+  margin: 0;
+  padding: 0 16px 0 0;
   border: 0;
+  border-radius: 0;
   background: transparent;
   color: var(--fg);
   font: inherit;
@@ -6041,17 +6166,18 @@ button.message-attachment:focus-visible {
   align-items: center;
   gap: 8px;
   overflow: auto;
-  padding: 16px;
+  padding: 16px 12px;
   background: var(--canvas);
 }
 .files-image img {
   max-width: 100%;
   height: auto;
-  image-rendering: auto;
+  border: 1px solid var(--border);
 }
 .files-image-meta {
   color: var(--muted);
   font-size: 10px;
+  font-variant-numeric: tabular-nums;
 }
 .files-notice {
   display: flex;
