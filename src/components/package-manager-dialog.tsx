@@ -91,11 +91,9 @@ function isMajorUpdate(installed: string | null, target: string): boolean {
 /** One line on where the installed Pi stands; the notes under it carry the caveats. */
 function piUpdateStatus(report: PiUpdateReport | null, checking: boolean) {
   if (!report) return checking ? "Checking npm for a newer Pi…" : "Not checked for updates yet.";
-  if (report.updateAvailable && report.latestCompatible) {
-    return `Pi ${report.latestCompatible} is available.`;
-  }
+  if (report.updateAvailable && report.target) return `Pi ${report.target} is available.`;
   if (!report.installed) return "The installed Pi version could not be read.";
-  return `Pi ${report.installed} is up to date for this Pi Desktop.`;
+  return `Pi ${report.installed} is up to date.`;
 }
 
 export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
@@ -280,8 +278,7 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
   }
 
   const piInstalled = piUpdate?.installed ?? environmentVersion;
-  const piTarget =
-    piUpdate?.updateAvailable && piUpdate.canUpdate ? piUpdate.latestCompatible : null;
+  const piTarget = piUpdate?.updateAvailable && piUpdate.canUpdate ? piUpdate.target : null;
 
   const groups: Array<{ scope: PackageScope; items: PiPackageRecord[] }> = [
     { scope: "user", items: packages.filter((item) => item.scope === "user") },
@@ -600,10 +597,11 @@ export function PackageManagerDialog({ project }: { project: ProjectRecord }) {
                         installed it.
                       </p>
                     )}
-                    {piUpdate?.newerUnsupported && (
+                    {piUpdate?.updateAvailable && piUpdate.target && !piUpdate.targetValidated && (
                       <p>
-                        Pi {piUpdate.newerUnsupported} is out, but it needs a newer Pi Desktop. This
-                        one works with Pi {piUpdate.supportedSeries}.
+                        Pi {piUpdate.target} has not been validated with this Pi Desktop (validated:
+                        Pi {piUpdate.validatedSeries}). It should work; anything Pi changed shows up
+                        as a warning in the chat.
                       </p>
                     )}
                     {piTarget && isMajorUpdate(piInstalled, piTarget) && (

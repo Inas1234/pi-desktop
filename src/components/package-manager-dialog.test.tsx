@@ -104,11 +104,11 @@ const catalog = {
 
 const upToDate: PiUpdateReport = {
   installed: "1.8.0",
-  latest: "1.9.0",
-  latestCompatible: "1.8.0",
-  supportedSeries: "0.80.x and 1.0–1.8",
+  latest: "1.8.0",
+  target: "1.8.0",
+  targetValidated: true,
+  validatedSeries: "0.80.x and 1.0–1.8",
   updateAvailable: false,
-  newerUnsupported: "1.9.0",
   canUpdate: true,
 };
 
@@ -245,7 +245,7 @@ describe("PackageManagerDialog", () => {
     await waitFor(() => expect(mocks.list).toHaveBeenCalled());
   });
 
-  it("checks Pi once when Installed opens and does not offer an unsupported version", async () => {
+  it("checks Pi once when Installed opens and offers nothing when Pi is current", async () => {
     const user = userEvent.setup();
     render(<PackageManagerDialog project={project} />);
     await screen.findByText("pi-subagents");
@@ -253,12 +253,8 @@ describe("PackageManagerDialog", () => {
 
     await user.click(screen.getByRole("tab", { name: /installed/i }));
 
-    expect(await screen.findByText("Pi 1.8.0 is up to date for this Pi Desktop.")).toBeVisible();
-    expect(
-      screen.getByText(
-        /Pi 1\.9\.0 is out, but it needs a newer Pi Desktop\. This one works with Pi 0\.80\.x and 1\.0–1\.8\./,
-      ),
-    ).toBeVisible();
+    expect(await screen.findByText("Pi 1.8.0 is up to date.")).toBeVisible();
+    expect(screen.queryByText(/has not been validated/)).not.toBeInTheDocument();
     expect(screen.getByText("1.8.0 installed")).toBeVisible();
     expect(screen.queryByRole("button", { name: /update pi to/i })).not.toBeInTheDocument();
     expect(mocks.check).toHaveBeenCalledTimes(1);
@@ -279,7 +275,7 @@ describe("PackageManagerDialog", () => {
     ).toBeVisible();
     await user.click(screen.getByRole("button", { name: "Try again" }));
 
-    expect(await screen.findByText("Pi 1.8.0 is up to date for this Pi Desktop.")).toBeVisible();
+    expect(await screen.findByText("Pi 1.8.0 is up to date.")).toBeVisible();
   });
 
   it("updates Pi to the compatible version, then refreshes the environment and re-checks", async () => {
@@ -335,7 +331,6 @@ describe("PackageManagerDialog", () => {
       ...upToDate,
       installed: "0.80.10",
       latest: "1.8.0",
-      newerUnsupported: null,
       updateAvailable: true,
     });
     const user = userEvent.setup();
@@ -346,6 +341,25 @@ describe("PackageManagerDialog", () => {
     expect(await screen.findByText("Pi 1.8.0 is available.")).toBeVisible();
     expect(screen.getByText(/This is a new major Pi release/)).toBeVisible();
     expect(screen.getByRole("button", { name: "Update Pi to 1.8.0" })).toBeEnabled();
+  });
+
+  it("offers a release newer than the validated ones and says it is not validated", async () => {
+    mocks.check.mockResolvedValueOnce({
+      ...upToDate,
+      latest: "1.9.0",
+      target: "1.9.0",
+      targetValidated: false,
+      updateAvailable: true,
+    });
+    const user = userEvent.setup();
+    render(<PackageManagerDialog project={project} />);
+    await screen.findByText("pi-subagents");
+    await user.click(screen.getByRole("tab", { name: /installed/i }));
+
+    expect(await screen.findByText("Pi 1.9.0 is available.")).toBeVisible();
+    expect(screen.getByText(/Pi 1\.9\.0 has not been validated/)).toBeVisible();
+    expect(screen.queryByText(/new major Pi release/)).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Update Pi to 1.9.0" })).toBeEnabled();
   });
 
   it("refreshes model catalogs without the package warning", async () => {

@@ -1283,6 +1283,11 @@ export const appStore = {
         projects: bootstrap.projects,
         activeProjectId,
         environment: bootstrap.environment,
+        // An unvalidated Pi still runs; say so once per launch without blocking anything.
+        notice:
+          bootstrap.environment.compatible && !bootstrap.environment.validated
+            ? bootstrap.environment.message
+            : state.notice,
         providers: bootstrap.providers,
         dismissedNotificationKeys: bootstrap.dismissedNotificationKeys,
         runtimes,

@@ -31,7 +31,10 @@ export interface PiEnvironmentReport {
   runtime?: string;
   path: string | null;
   version: string | null;
+  /** Pi Desktop can start and chat with this runtime. */
   compatible: boolean;
+  /** The version is one this build was validated with; an unvalidated Pi runs with a warning. */
+  validated: boolean;
   nodePath: string | null;
   message: string;
 }
@@ -278,12 +281,13 @@ export type PackageOperationKind =
 export interface PiUpdateReport {
   installed: string | null;
   latest: string | null;
-  latestCompatible: string | null;
-  /** e.g. "0.80.x and 1.0–1.8": the Pi releases this build drives, ready to show. */
-  supportedSeries: string;
+  /** The release the updater offers: npm's latest stable release. */
+  target: string | null;
+  /** `target` is one of the releases this build was validated with. */
+  targetValidated: boolean;
+  /** e.g. "0.80.x and 1.0–1.8": the Pi releases this build was validated with, ready to show. */
+  validatedSeries: string;
   updateAvailable: boolean;
-  /** npm's latest when it is past the supported series and needs a newer Pi Desktop. */
-  newerUnsupported: string | null;
   canUpdate: boolean;
 }
 

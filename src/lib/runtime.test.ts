@@ -9,6 +9,7 @@ const report = (overrides: Partial<PiEnvironmentReport>): PiEnvironmentReport =>
   path: "C:/Users/me/AppData/Roaming/npm/pi.cmd",
   version: "0.80.10",
   compatible: true,
+  validated: true,
   nodePath: null,
   message: "Pi is ready.",
   ...overrides,
@@ -19,6 +20,11 @@ describe("runtime labels", () => {
     expect(runtimeHeadline(report({}))).toBe("Pi 0.80.10");
     expect(runtimeName(report({ runtime: undefined }))).toBe("Pi");
     expect(setupHeadline(report({}))).toBe("pi runtime needs attention");
+  });
+
+  it("marks a Pi outside the validated releases without blocking it", () => {
+    const newer = report({ version: "1.9.0", validated: false });
+    expect(runtimeHeadline(newer)).toBe("Pi 1.9.0 (not validated)");
   });
 
   it("explains an unsupported oh-my-pi install", () => {
@@ -37,8 +43,8 @@ describe("runtime labels", () => {
     const missing = report({ status: "missing", path: null, version: null, compatible: false });
     expect(runtimeHeadline(missing)).toBe("Pi not found");
     expect(setupHeadline(missing)).toBe("pi runtime not found");
-    expect(runtimeHeadline(report({ version: "0.79.0", compatible: false }))).toBe(
-      "Pi 0.79.0 needs attention",
-    );
+    expect(
+      runtimeHeadline(report({ version: "0.15.0", compatible: false, validated: false })),
+    ).toBe("Pi 0.15.0 needs attention");
   });
 });

@@ -38,6 +38,7 @@ function state(overrides: Partial<AppStoreState> = {}): AppStoreState {
       path: "C:\\pi.cmd",
       version: "1.8.0",
       compatible: true,
+      validated: true,
       nodePath: null,
       message: "Pi is ready.",
     },

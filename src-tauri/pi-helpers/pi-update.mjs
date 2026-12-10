@@ -1,10 +1,10 @@
 // Updates the installed Pi CLI to one exact version, without a console window.
 //
-// Pi's own `pi update --self` always moves to the newest release, which can be a release this
-// app cannot drive yet. This asks the installed Pi's own installer logic (Pi 0.80 or 1.x) for the
-// command that reinstalls Pi the way it was installed (npm or pnpm on Windows, or the user's own
-// self-update command on Pi 1.5+) but pins the version Pi Desktop chose, then runs it with output
-// piped back to Pi Desktop.
+// Pi's own `pi update --self` always moves to whatever pi.dev reports. This asks the installed Pi's
+// own installer logic for the command that reinstalls Pi the way it was installed (npm or pnpm on
+// Windows, or the user's own self-update command on Pi 1.5+) but pins the version Pi Desktop chose,
+// then runs it with output piped back to Pi Desktop. A Pi whose installer logic is missing or does
+// not pin the version (older releases) is told how to update itself instead.
 //
 // argv: <pi package root> <exact version>
 // exit: 0 updated, 2 this installation cannot update itself (instruction on stderr), 1 failed.
@@ -36,6 +36,11 @@ try {
 }
 
 const packageName = config.PACKAGE_NAME;
+const manualInstruction = () =>
+  `Update ${packageName}@${version} the way you installed it, for example: npm install -g ${packageName}@${version}`;
+if (typeof packageName !== "string" || typeof config.getSelfUpdateCommand !== "function") {
+  fail(`This Pi cannot update itself from Pi Desktop. ${manualInstruction()}`, 2);
+}
 const stringArray = (value) =>
   Array.isArray(value) && value.length > 0 && value.every((part) => typeof part === "string")
     ? value
@@ -71,7 +76,14 @@ if (configured) {
       2,
     );
   }
-  command = config.getSelfUpdateCommand(packageName, npmCommand, target);
+  try {
+    command = config.getSelfUpdateCommand(packageName, npmCommand, target);
+  } catch (error) {
+    fail(
+      `This Pi cannot update itself from Pi Desktop (${error?.message ?? error}). ${manualInstruction()}`,
+      2,
+    );
+  }
   if (!command) {
     const instruction = config.getSelfUpdateUnavailableInstruction?.(
       packageName,
@@ -82,8 +94,17 @@ if (configured) {
   }
 }
 
+const steps = command.steps ?? [command];
+// An older installer ignores the pinned target and would install whatever is newest. A configured
+// command is the user's own choice and runs as written, as in `pi update`.
+const pinned = steps.some(
+  (step) => Array.isArray(step.args) && step.args.some((arg) => String(arg).includes(version)),
+);
+if (!configured && !pinned)
+  fail(`This Pi cannot install a chosen version itself. ${manualInstruction()}`, 2);
+
 process.stdout.write(`Running ${command.display}\n`);
-for (const step of command.steps ?? [command]) {
+for (const step of steps) {
   const code = await new Promise((resolve, reject) => {
     const child = childProcess.spawnProcess(step.command, step.args, {
       stdio: ["ignore", "inherit", "inherit"],

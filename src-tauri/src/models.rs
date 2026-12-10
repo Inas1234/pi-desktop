@@ -88,7 +88,11 @@ pub struct PiEnvironmentReport {
     pub runtime: String,
     pub path: Option<PathBuf>,
     pub version: Option<String>,
+    /// Pi Desktop can start and chat with this runtime.
     pub compatible: bool,
+    /// The version is one this build was validated with. An unvalidated Pi still runs, with the
+    /// reason in `message`.
+    pub validated: bool,
     pub node_path: Option<PathBuf>,
     pub message: String,
 }
@@ -220,16 +224,18 @@ pub enum PackageOperationKind {
 #[serde(rename_all = "camelCase")]
 pub struct PiUpdateReport {
     pub installed: Option<String>,
-    /// npm's `latest` tag, whether or not this build supports it.
+    /// npm's `latest` tag.
     pub latest: Option<String>,
-    /// Newest stable release in the supported series.
-    pub latest_compatible: Option<String>,
-    /// The Pi releases this build drives, as a label such as "0.80.x and 1.0–1.8".
-    pub supported_series: String,
-    /// `latest_compatible` is newer than what is installed and Pi can update itself.
+    /// The release the updater offers: npm's `latest` when it is a stable release, else the newest
+    /// stable release.
+    pub target: Option<String>,
+    /// `target` is one of the releases this build was validated with. An unvalidated target is
+    /// still offered, with a warning.
+    pub target_validated: bool,
+    /// The validated Pi releases, as a label such as "0.80.x and 1.0–1.8".
+    pub validated_series: String,
+    /// `target` is newer than what is installed and Pi can update itself.
     pub update_available: bool,
-    /// npm's latest is past the supported series, so it needs a newer Pi Desktop.
-    pub newer_unsupported: Option<String>,
     /// Pi Desktop can run the update (upstream Pi found through its package folder).
     pub can_update: bool,
 }

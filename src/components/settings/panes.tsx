@@ -77,9 +77,16 @@ export function RuntimePane({
         title="Pi runtime"
         description="The Pi CLI installed on this computer. Pi Desktop starts it once per project."
       />
-      <div className="runtime-report" data-ok={environment?.compatible}>
+      <div
+        className="runtime-report"
+        data-ok={Boolean(environment?.compatible && environment.validated)}
+      >
         <span className="status-icon" aria-hidden="true">
-          {environment?.compatible ? <Check size={13} /> : <TriangleAlert size={13} />}
+          {environment?.compatible && environment.validated ? (
+            <Check size={13} />
+          ) : (
+            <TriangleAlert size={13} />
+          )}
         </span>
         <span>
           <strong>{runtimeHeadline(environment)}</strong>
@@ -314,7 +321,7 @@ export function AboutPane({ environment }: { environment: PiEnvironmentReport | 
       />
       <SettingRow
         label={`Pi Desktop ${__APP_VERSION__}`}
-        hint="Windows x64 · Pi 0.80.x and 1.0–1.8"
+        hint="Windows x64 · any Pi 0.16+; validated with 0.80.x and 1.0–1.8"
       />
       <SettingRow
         label="Diagnostics"
@@ -328,6 +335,7 @@ export function AboutPane({ environment }: { environment: PiEnvironmentReport | 
               `Runtime: ${runtimeName(environment)} ${environment?.version ?? "not found"}`,
               `Runtime status: ${environment?.status ?? "unknown"}`,
               `Compatible: ${environment?.compatible ? "yes" : "no"}`,
+              `Validated: ${environment?.validated ? "yes" : "no"}`,
             ].join("\n");
             void navigator.clipboard.writeText(diagnostics);
             setCopied(true);

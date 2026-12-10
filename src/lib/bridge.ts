@@ -56,6 +56,7 @@ const previewBootstrap: BootstrapState = {
     path: null,
     version: null,
     compatible: false,
+    validated: false,
     nodePath: null,
     message: "Run through Tauri to connect to Pi.",
   },

@@ -26,7 +26,7 @@ use crate::{
     config::ConfigStore,
     connectors,
     credentials::CredentialStore,
-    diagnostics::{command_for, diagnose},
+    diagnostics::{PiFeatures, command_for, diagnose, trust_flag},
     error::{AppError, AppResult},
     models::{AppEvent, AppEventKind, PiEnvironmentReport, PromptImage},
     projection, sessions,
@@ -79,9 +79,21 @@ struct ProjectRuntime {
     expected_exit: AtomicBool,
     terminated: AtomicBool,
     stderr: Mutex<VecDeque<String>>,
+    /// What the running Pi release supports, so older and newer releases both work.
+    features: PiFeatures,
+    /// This Pi has sent `agent_settled` at least once, so idleness never comes from a fallback.
+    saw_agent_settled: AtomicBool,
+    /// Counts `agent_start` events, so a fallback settle is dropped once a new run has begun.
+    run_generation: AtomicU64,
 }
 
 impl ProjectRuntime {
+    /// A Pi before 0.80.4 never sends `agent_settled`; Pi Desktop settles its runs from `agent_end`
+    /// and `get_state` instead. As soon as a real `agent_settled` arrives, that wins.
+    fn settles_from_agent_end(&self) -> bool {
+        !self.features.agent_settled && !self.saw_agent_settled.load(Ordering::Acquire)
+    }
+
     fn can_suspend(&self) -> bool {
         self.settled.load(Ordering::Relaxed)
             && !self.has_queue.load(Ordering::Relaxed)
@@ -380,35 +392,7 @@ impl ProjectManager {
         Ok(())
     }
 
-    async fn spawn_runtime(
-        self: &Arc<Self>,
-        project_id: &str,
-        session_path: Option<PathBuf>,
-    ) -> AppResult<Arc<ProjectRuntime>> {
-        let project = self
-            .config
-            .project(project_id)
-            .ok_or(AppError::ProjectNotFound)?;
-        let pi_path = crate::diagnostics::require_pi(self.config.settings().pi_path)?;
-
-        let mut base = command_for(&pi_path);
-        base.current_dir(&project.path)
-            .arg("--mode")
-            .arg("rpc")
-            .arg(if project.trusted {
-                "--approve"
-            } else {
-                "--no-approve"
-            })
-            .env("PI_SKIP_VERSION_CHECK", "1")
-            .env("PI_TELEMETRY", "0")
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped());
-        if let Some(session) = session_path.as_ref().filter(|path| path.exists()) {
-            base.arg("--session").arg(session);
-        }
-        crate::accounts::launch_plan(&self.config, &self.credentials, &project)?.apply(&mut base);
+    fn add_launch_extensions(&self, project_id: &str, base: &mut std::process::Command) {
         match connectors::prepare_launch(&self.config) {
             Ok(Some(plan)) => {
                 base.arg("--extension")
@@ -433,6 +417,38 @@ impl ProjectManager {
                 .env(crate::browser::ENV_ADDRESS, &browser.address)
                 .env(crate::browser::ENV_TOKEN, &browser.token)
                 .env(crate::browser::ENV_CLIENT, project_id);
+        }
+    }
+
+    async fn spawn_runtime(
+        self: &Arc<Self>,
+        project_id: &str,
+        session_path: Option<PathBuf>,
+    ) -> AppResult<Arc<ProjectRuntime>> {
+        let project = self
+            .config
+            .project(project_id)
+            .ok_or(AppError::ProjectNotFound)?;
+        let pi_path = crate::diagnostics::require_pi(self.config.settings().pi_path)?;
+        let features = PiFeatures::for_executable(&pi_path);
+
+        let mut base = command_for(&pi_path);
+        base.current_dir(&project.path).arg("--mode").arg("rpc");
+        if let Some(flag) = trust_flag(features, project.trusted)? {
+            base.arg(flag);
+        }
+        base.env("PI_SKIP_VERSION_CHECK", "1")
+            .env("PI_TELEMETRY", "0")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
+        if let Some(session) = session_path.as_ref().filter(|path| path.exists()) {
+            base.arg("--session").arg(session);
+        }
+        crate::accounts::launch_plan(&self.config, &self.credentials, &project)?.apply(&mut base);
+        // MCP connectors and the browser tool load through `--extension`, which Pi 0.35 added.
+        if features.extension_flag {
+            self.add_launch_extensions(project_id, &mut base);
         }
 
         let mut command = Command::from(base);
@@ -490,6 +506,9 @@ impl ProjectManager {
             expected_exit: AtomicBool::new(false),
             terminated: AtomicBool::new(false),
             stderr: Mutex::new(VecDeque::with_capacity(MAX_STDERR_LINES)),
+            features,
+            saw_agent_settled: AtomicBool::new(false),
+            run_generation: AtomicU64::new(0),
         });
 
         tokio::spawn(event_batch_loop(
@@ -623,8 +642,7 @@ impl ProjectManager {
         runtime.touch();
         let id = Uuid::new_v4().to_string();
         command.insert("id".into(), Value::String(id.clone()));
-        let mut bytes = serde_json::to_vec(&command)?;
-        bytes.push(b'\n');
+        let bytes = rpc_line(&command)?;
         let (sender, receiver) = oneshot::channel();
         runtime.pending.lock().await.insert(id.clone(), sender);
         if let Err(error) = async {
@@ -1011,8 +1029,7 @@ impl ProjectManager {
             .get(project_id)
             .cloned()
             .ok_or(AppError::PiNotRunning)?;
-        let mut bytes = serde_json::to_vec(&command)?;
-        bytes.push(b'\n');
+        let bytes = rpc_line(&command)?;
         let mut stdin = runtime.stdin.lock().await;
         stdin.write_all(&bytes).await?;
         stdin.flush().await?;
@@ -1188,8 +1205,14 @@ impl ProjectManager {
         {
             Ok(response) => response,
             Err(error) if is_unknown_command(&error, "get_command_catalog") => {
-                self.rpc_runtime(runtime, &mut object("get_commands"))
-                    .await?
+                match self.rpc_runtime(runtime, &mut object("get_commands")).await {
+                    Ok(response) => response,
+                    // Pi before 0.50.2 cannot list its commands; desktop commands still work.
+                    Err(error) if is_unknown_command(&error, "get_commands") => {
+                        json!({ "data": { "commands": [] } })
+                    }
+                    Err(error) => return Err(error),
+                }
             }
             Err(error) => return Err(error),
         };
@@ -1461,6 +1484,8 @@ async fn process_stdout_frame(
         return true;
     }
     update_runtime_state(runtime, &value);
+    let settle_after_end = value.get("type").and_then(Value::as_str) == Some("agent_end")
+        && runtime.settles_from_agent_end();
     manager.report_attention(project_id, &value);
     let request_timeout = extension_request_timeout(&value);
     if events.send(value).await.is_err() {
@@ -1481,31 +1506,100 @@ async fn process_stdout_frame(
             }
         });
     }
+    if settle_after_end {
+        tokio::spawn(settle_from_agent_end(
+            manager.clone(),
+            project_id.to_owned(),
+            runtime.clone(),
+            events.clone(),
+        ));
+    }
     if settled {
-        runtime.settled_signal.notify_one();
-        if runtime.session_transition_pending.load(Ordering::Acquire) {
-            return true;
-        }
-        let manager = manager.clone();
-        let project_id = project_id.to_owned();
-        let runtime = runtime.clone();
-        let session_generation = runtime.session_switch_generation.load(Ordering::Acquire);
-        tokio::spawn(async move {
-            if let Err(error) = manager
-                .refresh_settled_runtime(&project_id, runtime.clone(), session_generation)
-                .await
-            {
-                manager.emit_runtime(
-                    &project_id,
-                    &runtime,
-                    AppEventKind::ProtocolWarning {
-                        message: format!("Unable to refresh the settled session: {error}"),
-                    },
-                );
-            }
-        });
+        refresh_after_settle(manager, project_id, runtime);
     }
     true
+}
+
+fn refresh_after_settle(
+    manager: &Arc<ProjectManager>,
+    project_id: &str,
+    runtime: &Arc<ProjectRuntime>,
+) {
+    runtime.settled_signal.notify_one();
+    if runtime.session_transition_pending.load(Ordering::Acquire) {
+        return;
+    }
+    let manager = manager.clone();
+    let project_id = project_id.to_owned();
+    let runtime = runtime.clone();
+    let session_generation = runtime.session_switch_generation.load(Ordering::Acquire);
+    tokio::spawn(async move {
+        if let Err(error) = manager
+            .refresh_settled_runtime(&project_id, runtime.clone(), session_generation)
+            .await
+        {
+            manager.emit_runtime(
+                &project_id,
+                &runtime,
+                AppEventKind::ProtocolWarning {
+                    message: format!("Unable to refresh the settled session: {error}"),
+                },
+            );
+        }
+    });
+}
+
+/// Settles a run on a Pi that predates `agent_settled`: once `agent_end` has arrived and Pi reports
+/// an idle session with nothing queued, the reader receives the `agent_settled` a current Pi would
+/// have sent, so the rest of the app needs no second idle path. Dropped if another run starts.
+async fn settle_from_agent_end(
+    manager: Arc<ProjectManager>,
+    project_id: String,
+    runtime: Arc<ProjectRuntime>,
+    events: mpsc::Sender<Value>,
+) {
+    let generation = runtime.run_generation.load(Ordering::Acquire);
+    let Ok(state) = manager
+        .rpc_runtime(&runtime, &mut object("get_state"))
+        .await
+    else {
+        return;
+    };
+    if !rpc_state_is_idle(&state)
+        || runtime.run_generation.load(Ordering::Acquire) != generation
+        || runtime.terminated.load(Ordering::Acquire)
+    {
+        return;
+    }
+    let settled = json!({ "type": "agent_settled", "synthetic": true });
+    update_runtime_state(&runtime, &settled);
+    manager.report_attention(&project_id, &settled);
+    if events.send(settled).await.is_ok() {
+        refresh_after_settle(&manager, &project_id, &runtime);
+    }
+}
+
+/// One JSONL record for Pi's stdin. U+2028 and U+2029 are escaped: they are valid raw inside JSON
+/// strings, but Pi before 0.57 read stdin with a line reader that splits records on them.
+fn rpc_line(value: &impl serde::Serialize) -> AppResult<Vec<u8>> {
+    let raw = serde_json::to_vec(value)?;
+    let mut bytes = Vec::with_capacity(raw.len() + 1);
+    let mut rest = raw.as_slice();
+    while let Some(index) = rest
+        .windows(3)
+        .position(|window| matches!(window, [0xE2, 0x80, 0xA8 | 0xA9]))
+    {
+        bytes.extend_from_slice(&rest[..index]);
+        bytes.extend_from_slice(if rest[index + 2] == 0xA8 {
+            br"\u2028"
+        } else {
+            br"\u2029"
+        });
+        rest = &rest[index + 3..];
+    }
+    bytes.extend_from_slice(rest);
+    bytes.push(b'\n');
+    Ok(bytes)
 }
 
 async fn stderr_loop(runtime: Arc<ProjectRuntime>, mut stderr: tokio::process::ChildStderr) {
@@ -1682,10 +1776,14 @@ fn is_high_frequency(value: &Value) -> bool {
 fn update_runtime_state(runtime: &ProjectRuntime, value: &Value) {
     match value.get("type").and_then(Value::as_str) {
         Some("agent_start") => {
+            runtime.run_generation.fetch_add(1, Ordering::AcqRel);
             runtime.settled.store(false, Ordering::Release);
             runtime.touch();
         }
         Some("agent_settled") => {
+            if value.get("synthetic").and_then(Value::as_bool) != Some(true) {
+                runtime.saw_agent_settled.store(true, Ordering::Release);
+            }
             runtime.settled.store(true, Ordering::Release);
             runtime.touch();
         }
@@ -1734,8 +1832,7 @@ async fn cancel_extension_request(runtime: &ProjectRuntime, request_id: &str) ->
     let mut response = object("extension_ui_response");
     response.insert("id".into(), Value::String(request_id.to_owned()));
     response.insert("cancelled".into(), Value::Bool(true));
-    let mut bytes = serde_json::to_vec(&response)?;
-    bytes.push(b'\n');
+    let bytes = rpc_line(&response)?;
     let mut stdin = runtime.stdin.lock().await;
     stdin.write_all(&bytes).await?;
     stdin.flush().await?;
@@ -1787,7 +1884,9 @@ async fn stop_runtime_process(runtime: Arc<ProjectRuntime>) -> AppResult<()> {
 /// `agent_settled` ends the work.
 fn prompt_may_leave_session_idle(response: &Value) -> bool {
     !matches!(
-        response.pointer("/data/disposition").and_then(Value::as_str),
+        response
+            .pointer("/data/disposition")
+            .and_then(Value::as_str),
         Some("started" | "queued")
     )
 }
@@ -1951,9 +2050,9 @@ mod tests {
     /// What the reader forwards to the WebView for a recorded Pi stream: the prompt response, then
     /// the events after hiding, projection and batching of adjacent high-frequency updates.
     fn replay(recording: &str) -> (serde_json::Value, Vec<serde_json::Value>) {
-        let mut lines = recording.lines().map(|line| {
-            serde_json::from_str::<serde_json::Value>(line).expect("recorded JSON")
-        });
+        let mut lines = recording
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("recorded JSON"));
         let response = lines.next().expect("prompt response");
         let mut forwarded = Vec::new();
         let mut pending = Vec::new();
@@ -1977,7 +2076,9 @@ mod tests {
         events
             .iter()
             .filter(|event| {
-                event.pointer("/assistantMessageEvent/type").and_then(|kind| kind.as_str())
+                event
+                    .pointer("/assistantMessageEvent/type")
+                    .and_then(|kind| kind.as_str())
                     == Some("text_delta")
             })
             .filter_map(|event| event.pointer("/assistantMessageEvent/delta")?.as_str())
@@ -2038,7 +2139,9 @@ mod tests {
             (None, true),
         ] {
             let response = match disposition {
-                Some(disposition) => json!({"type":"response","command":"prompt","success":true,"data":{"disposition":disposition}}),
+                Some(disposition) => {
+                    json!({"type":"response","command":"prompt","success":true,"data":{"disposition":disposition}})
+                }
                 None => json!({"type":"response","command":"prompt","success":true}),
             };
             assert_eq!(
@@ -2379,6 +2482,138 @@ while (($line = [Console]::In.ReadLine()) -ne $null) {
         );
         manager.stop_project("project").await.unwrap();
         assert!(!manager.is_running("project").await);
+    }
+
+    /// A Pi older than 0.79 (no trust flags), 0.80.4 (no `agent_settled`) and 0.50.2 (no command
+    /// list) still starts in a trusted project, lists no Pi commands, and settles its runs from
+    /// `agent_end` plus an idle `get_state`. An untrusted project is refused, never started without
+    /// `--no-approve`.
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn drives_a_pi_older_than_the_validated_releases() {
+        let directory = tempfile::tempdir().unwrap();
+        let script = directory.path().join("fake-pi.ps1");
+        let executable = directory.path().join("fake-pi.cmd");
+        let received = directory.path().join("received.jsonl");
+        let package = directory
+            .path()
+            .join("node_modules/@earendil-works/pi-coding-agent/package.json");
+        std::fs::create_dir_all(package.parent().unwrap()).unwrap();
+        std::fs::write(
+            &package,
+            r#"{"name":"@earendil-works/pi-coding-agent","version":"0.70.0"}"#,
+        )
+        .unwrap();
+        std::fs::write(
+            &script,
+            format!(
+                r#"$ErrorActionPreference = 'Stop'
+if ($args -contains '--approve' -or $args -contains '--no-approve') {{
+  [Console]::Error.WriteLine('Unknown option')
+  exit 1
+}}
+function Send($value) {{
+  [Console]::Out.WriteLine(($value | ConvertTo-Json -Compress -Depth 8))
+  [Console]::Out.Flush()
+}}
+while (($line = [Console]::In.ReadLine()) -ne $null) {{
+  if ([string]::IsNullOrWhiteSpace($line)) {{ continue }}
+  Add-Content -LiteralPath '{received}' -Value $line
+  $request = $line | ConvertFrom-Json
+  if ($request.type -eq 'get_command_catalog' -or $request.type -eq 'get_commands') {{
+    Send ([ordered]@{{ type = 'response'; id = $request.id; command = $request.type; success = $false; error = "Unknown command: $($request.type)" }})
+    continue
+  }}
+  if ($request.type -eq 'prompt') {{
+    # Only to keep the prompt path from settling the chat itself: the fallback must do it.
+    Send ([ordered]@{{ type = 'response'; id = $request.id; command = 'prompt'; success = $true; data = @{{ disposition = 'started' }} }})
+    Start-Sleep -Milliseconds 400
+    Send @{{ type = 'agent_start' }}
+    Send @{{ type = 'agent_end'; messages = @() }}
+    continue
+  }}
+  Send ([ordered]@{{ type = 'response'; id = $request.id; command = $request.type; success = $true; data = @{{ sessionId = 'old'; isStreaming = $false; isCompacting = $false; pendingMessageCount = 0; messages = @(); models = @() }} }})
+}}
+"#,
+                received = received.display()
+            ),
+        )
+        .unwrap();
+        std::fs::write(
+            &executable,
+            "@echo off\r\npowershell.exe -NoProfile -ExecutionPolicy Bypass -File \"%~dp0fake-pi.ps1\" %*\r\n",
+        )
+        .unwrap();
+        let project = |id: &str, trusted: bool| {
+            let path = directory.path().join(id);
+            std::fs::create_dir_all(&path).unwrap();
+            ProjectRecord {
+                id: id.into(),
+                name: id.into(),
+                path,
+                trusted,
+                active_session: None,
+                created_at: String::new(),
+                last_opened_at: String::new(),
+            }
+        };
+        let config = Arc::new(ConfigStore::for_test(
+            directory.path().join("config.json"),
+            AppConfig {
+                settings: AppSettings {
+                    pi_path: Some(executable),
+                    ..AppSettings::default()
+                },
+                projects: vec![project("untrusted", false), project("trusted", true)],
+                ..AppConfig::default()
+            },
+        ));
+        let manager = ProjectManager::new(config, Arc::new(CredentialStore));
+
+        let refused = manager.start_project("untrusted").await.unwrap_err();
+        assert!(refused.to_string().contains("0.79"), "{refused}");
+        assert!(!manager.is_running("untrusted").await);
+
+        manager.start_project("trusted").await.unwrap();
+        let runtime = manager.active_runtime("trusted").await.unwrap();
+        assert!(!runtime.features.agent_settled && !runtime.features.trust_flags);
+        let commands = manager
+            .command_catalog_for_runtime("trusted", &runtime)
+            .await
+            .unwrap();
+        assert!(commands.is_empty());
+
+        manager
+            .send_prompt("trusted", "prompt", "line\u{2028}break".into(), Vec::new())
+            .await
+            .unwrap();
+        assert!(!runtime.settled.load(Ordering::Acquire));
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !(runtime.settled.load(Ordering::Acquire)
+                && runtime.run_generation.load(Ordering::Acquire) == 1)
+            {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await
+        .expect("agent_end and an idle get_state should settle the run");
+        assert!(!runtime.saw_agent_settled.load(Ordering::Acquire));
+
+        let sent = std::fs::read_to_string(&received).unwrap();
+        assert!(sent.contains(r"line\u2028break"), "{sent}");
+        manager.stop_project("trusted").await.unwrap();
+    }
+
+    #[test]
+    fn escapes_unicode_line_separators_for_older_pi_line_readers() {
+        let line = super::rpc_line(&serde_json::json!({ "message": "a\u{2028}b\u{2029}c\u{e9}" }))
+            .unwrap();
+        assert_eq!(
+            line,
+            "{\"message\":\"a\\u2028b\\u2029c\u{e9}\"}\n".as_bytes()
+        );
+        let parsed: serde_json::Value = serde_json::from_slice(&line).unwrap();
+        assert_eq!(parsed["message"], "a\u{2028}b\u{2029}c\u{e9}");
     }
 
     #[test]

@@ -10,7 +10,7 @@ export function runtimeHeadline(environment: PiEnvironmentReport | null | undefi
   if (!environment || environment.status === "missing") return "Pi not found";
   const name = runtimeName(environment);
   const version = environment.version ? `${name} ${environment.version}` : name;
-  if (environment.compatible) return version;
+  if (environment.compatible) return environment.validated ? version : `${version} (not validated)`;
   if (environment.status === "incompatible_runtime") return `${version} (not supported)`;
   return `${version} needs attention`;
 }

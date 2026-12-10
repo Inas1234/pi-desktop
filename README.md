@@ -118,13 +118,13 @@ There is no embedded Node backend and no second conversation database.
 - Remove or update one package, manually update all packages, cancel long operations, and inspect
   bounded progress output.
 - Check for Pi updates on demand (one request to the npm registry, never in the background), update
-  Pi to the newest release this build supports (see [Supported Pi versions](#supported-pi-versions)),
-  and refresh Pi's model catalogs (`pi update --models`). Pi is reinstalled through the installed
-  Pi's own installer logic (npm or pnpm on Windows, or the `selfUpdateCommand` /
-  `PI_SELF_UPDATE_COMMAND` you configured for Pi 1.5+) but pinned to that version, because
-  `pi update --self` would move to the latest release even when this build cannot drive it yet. A
-  newer release is reported as needing a newer Pi Desktop and is never installed. Moving from Pi
-  0.80 to 1.x is flagged as a major update.
+  Pi to npm's latest release, and refresh Pi's model catalogs (`pi update --models`). A release
+  newer than the ones this build was validated with (see
+  [Supported Pi versions](#supported-pi-versions)) is still offered, with a note that it has not
+  been validated, and a move to a new major version is flagged. Pi is reinstalled through the
+  installed Pi's own installer logic (npm or pnpm on Windows, or the `selfUpdateCommand` /
+  `PI_SELF_UPDATE_COMMAND` you configured for Pi 1.5+), pinned to the version shown. An older Pi
+  whose installer cannot pin a version is told the exact `npm install -g` command to run instead.
 - Browse Pi packages in the app, search and filter them by type on demand, and install a catalog
   entry through Pi in one step. The catalog is the same set the [pi.dev gallery](https://pi.dev/packages)
   shows (npm packages tagged `pi-package`), read from the public npm registry search API because
@@ -264,7 +264,8 @@ Those features should not be added at the expense of the chat-first workflow or 
 - pnpm 10
 - Rust 1.88 or newer with a working Windows linker toolchain
 - WebView2 Runtime, included with supported Windows installations
-- `@earendil-works/pi-coding-agent` 0.80.x or 1.0–1.8 (see [Supported Pi versions](#supported-pi-versions))
+- `@earendil-works/pi-coding-agent` 0.16 or newer; 0.80.x and 1.0–1.8 are validated (see
+  [Supported Pi versions](#supported-pi-versions))
 
 For an MSVC Rust host, install Visual Studio's **Desktop development with C++** workload and a
 Windows SDK. A complete MinGW/GNU Rust host also works for local development.
@@ -281,15 +282,34 @@ Settings.
 
 ### Supported Pi versions
 
+Pi Desktop runs every Pi release that speaks its JSON RPC protocol. Releases it was validated
+with run as before; any other release also runs, with a non-blocking notice at launch and in
+Settings → Pi runtime, and Pi Desktop adapts to what that release supports.
+
 | Pi version | Status |
 | --- | --- |
-| 0.80.x | Supported (the series Pi Desktop was first built for) |
-| 0.81–0.99 | Not supported: interim releases that were not validated; update to 1.8 |
-| 1.0–1.8 | Supported; validated against 1.8.0, the newest release when this build was made |
-| 1.9 and newer | Reported as needing a newer Pi Desktop until validated |
+| 1.9 and newer | Runs; not validated yet. Anything Pi changed shows up as a warning in the chat |
+| 1.0–1.8 | Validated against 1.8.0, the newest release when this build was made |
+| 0.81–0.99 | Runs; not validated (interim releases) |
+| 0.80.x | Validated (the series Pi Desktop was first built for) |
+| 0.16–0.79 | Runs; not validated, with the fallbacks below |
+| Before 0.16 | Cannot run: it predates the JSON RPC protocol. Update Pi |
 
-Pi ships breaking changes in minor releases, so each new 1.x minor release is checked before the
-range grows. The Pi 1.x differences Pi Desktop handles:
+Pi Desktop reads the release from Pi's `package.json` (or `pi --version`) and falls back where an
+older Pi lacks a feature:
+
+| Missing before | Feature | Fallback |
+| --- | --- | --- |
+| 0.80.4 | `agent_settled` | After `agent_end`, an idle `get_state` with nothing queued settles the run. A real `agent_settled` always wins |
+| 0.79 | `--approve` / `--no-approve` | The flags are left out. Such a Pi always loads project-local files, so only trusted projects open; an untrusted one is refused with that reason |
+| 0.57 | LF-only stdin framing | U+2028 and U+2029 are always sent escaped, so a line reader cannot split a command |
+| 0.50.2 | `get_commands` | No Pi commands are listed; desktop slash commands still work |
+| 0.35 | `--extension` | MCP connectors and the browser tool are not loaded |
+| 0.99 | `prompt` disposition | A prompt response without one is checked against `get_state` |
+
+A Pi with an unreadable version is treated as current. A release newer than the validated ones is
+assumed to keep today's protocol: unknown events and fields are ignored, and an unknown command
+fails only the action that needs it. The Pi 1.x differences Pi Desktop handles:
 
 - Every run starts with the system prompt as a `role: "system"` message, also stored in the session
   file. Rust drops it before IPC; transcripts, chat summaries, search, and exports leave it out.
@@ -304,7 +324,8 @@ range grows. The Pi 1.x differences Pi Desktop handles:
 - Account folders share Pi's `mcp.json`; MCP sign-ins (`mcp-auth.json`) stay per account.
 
 RPC commands, extension UI requests, `get_commands`, session directories, and the package CLI are
-unchanged between 0.80 and 1.8.
+unchanged between 0.80 and 1.8. Pi installed under its old npm name (`@mariozechner/pi-coding-agent`)
+is recognized, but the updater asks you to update it yourself.
 
 ## Quick start
 
@@ -658,7 +679,7 @@ If needed, open Settings and provide the full path to `pi.cmd`.
 Pi Desktop recognizes oh-my-pi (`@oh-my-pi/pi-coding-agent`, the `omp` command) but cannot drive
 it. Its RPC mode rejects the `--approve`/`--no-approve` project-trust flags, never sends
 `agent_settled`, has no `get_commands` catalog, and keeps logins in its own encrypted store.
-Install Pi 0.80.x or 1.0–1.8 alongside it, or choose `pi.cmd` in Settings.
+Install Pi (`@earendil-works/pi-coding-agent`) alongside it, or choose `pi.cmd` in Settings.
 
 ### `link.exe` not found
 

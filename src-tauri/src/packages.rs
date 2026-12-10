@@ -23,7 +23,9 @@ use semver::Version;
 use crate::{
     catalog::{PackageCatalog, PiReleases},
     config::ConfigStore,
-    diagnostics::{SUPPORTED_PI_VERSIONS, command_for, installed_pi, is_compatible_version},
+    diagnostics::{
+        PiFeatures, VALIDATED_PI_VERSIONS, command_for, installed_pi, is_validated_version,
+    },
     error::{AppError, AppResult},
     manager::ProjectManager,
     models::{
@@ -100,11 +102,6 @@ impl PiPackageManager {
             .ok()
             .filter(|version| version.pre.is_empty() && version.build.is_empty())
             .ok_or_else(|| AppError::Message("Choose a released Pi version".into()))?;
-        if !is_compatible_version(&target) {
-            return Err(AppError::Message(format!(
-                "Pi {target} is not supported by this Pi Desktop (it drives Pi {SUPPORTED_PI_VERSIONS})"
-            )));
-        }
         let pi = crate::diagnostics::require_pi(self.config.settings().pi_path)?;
         let (installed, root) = installed_pi(&pi).ok_or_else(|| {
             AppError::Message(
@@ -375,6 +372,7 @@ impl PiPackageManager {
         args: &[String],
     ) -> AppResult<std::process::Command> {
         let pi = crate::diagnostics::require_pi(self.config.settings().pi_path)?;
+        let args = adapt_trust_args(args, PiFeatures::for_executable(&pi), project.trusted)?;
         let mut command = command_for(&pi);
         command.current_dir(&project.path).args(args);
         Ok(command)
@@ -554,44 +552,57 @@ fn emit_progress_line(
     }
 }
 
-/// Decides what the updater offers. The newest supported release is installed only when it is
-/// newer than the installed one; a newer unsupported series is reported, never installed.
+/// Decides what the updater offers: the newest stable release, whether or not this build was
+/// validated with it. An unvalidated release is flagged, never refused, so Pi can always move on.
 fn plan_pi_update(
     installed: Option<&Version>,
     can_update: bool,
     releases: &PiReleases,
 ) -> PiUpdateReport {
-    let latest_compatible = releases
-        .versions
-        .iter()
-        .filter(|version| version.pre.is_empty() && is_compatible_version(version))
-        .max()
-        .cloned();
-    let update_available = can_update
-        && matches!((installed, &latest_compatible), (Some(installed), Some(newest)) if newest > installed);
-    let newer_unsupported = releases
+    let stable = |version: &&Version| version.pre.is_empty() && version.build.is_empty();
+    let target = releases
         .latest
         .as_ref()
-        .filter(|latest| {
-            !is_compatible_version(latest)
-                && latest_compatible
-                    .as_ref()
-                    .is_none_or(|newest| *latest > newest)
-        })
-        .map(Version::to_string);
+        .filter(stable)
+        .or_else(|| releases.versions.iter().filter(stable).max())
+        .cloned();
+    let update_available = can_update
+        && matches!((installed, &target), (Some(installed), Some(newest)) if newest > installed);
     PiUpdateReport {
         installed: installed.map(Version::to_string),
         latest: releases.latest.as_ref().map(Version::to_string),
-        latest_compatible: latest_compatible.as_ref().map(Version::to_string),
-        supported_series: SUPPORTED_PI_VERSIONS.into(),
+        target_validated: target.as_ref().is_some_and(is_validated_version),
+        target: target.as_ref().map(Version::to_string),
+        validated_series: VALIDATED_PI_VERSIONS.into(),
         update_available,
-        newer_unsupported,
         can_update,
     }
 }
 
 fn trust_arg(trusted: bool) -> &'static str {
     if trusted { "--approve" } else { "--no-approve" }
+}
+
+/// Pi before 0.79 rejects the trust flags and always loads project-local files. Drop the flags for
+/// it, which is only safe in a project the user trusts.
+fn adapt_trust_args(
+    args: &[String],
+    features: PiFeatures,
+    project_trusted: bool,
+) -> AppResult<Vec<&str>> {
+    if features.trust_flags {
+        return Ok(args.iter().map(String::as_str).collect());
+    }
+    if !project_trusted {
+        return Err(AppError::Message(
+            crate::diagnostics::UNTRUSTED_NEEDS_TRUST_FLAGS.into(),
+        ));
+    }
+    Ok(args
+        .iter()
+        .map(String::as_str)
+        .filter(|arg| !matches!(*arg, "--approve" | "--no-approve"))
+        .collect())
 }
 
 fn operation_args(
@@ -815,8 +826,8 @@ mod tests {
     use semver::Version;
 
     use super::{
-        MAX_CAPTURE_BYTES, config_args, operation_args, parse_package_list, plan_pi_update,
-        read_stream, redact_output, validate_source,
+        MAX_CAPTURE_BYTES, PiFeatures, adapt_trust_args, config_args, operation_args,
+        parse_package_list, plan_pi_update, read_stream, redact_output, validate_source,
     };
     use crate::{
         catalog::PiReleases,
@@ -896,42 +907,131 @@ mod tests {
     }
 
     #[test]
-    fn offers_the_newest_supported_release_across_both_pi_lines() {
+    fn offers_the_newest_release_and_flags_it_when_unvalidated() {
         let published = releases(
             "1.9.0",
             &[
-                "0.80.9", "0.80.10", "0.80.11-beta.1", "0.81.0", "0.99.2", "1.7.0", "1.8.0",
-                "1.8.1-beta.1", "1.9.0",
+                "0.80.9",
+                "0.80.10",
+                "0.80.11-beta.1",
+                "0.81.0",
+                "0.99.2",
+                "1.7.0",
+                "1.8.0",
+                "1.8.1-beta.1",
+                "1.9.0",
             ],
         );
 
-        // Pi 0.80 is offered the newest validated 1.x release, never 0.81-0.99 or 1.9.
-        let old_line = plan_pi_update(Some(&Version::new(0, 80, 10)), true, &published);
-        assert!(old_line.update_available);
-        assert_eq!(old_line.latest_compatible.as_deref(), Some("1.8.0"));
-        assert_eq!(old_line.newer_unsupported.as_deref(), Some("1.9.0"));
-        assert_eq!(old_line.supported_series, "0.80.x and 1.0–1.8");
+        // Any installed Pi, old or new, is offered npm's latest release, flagged as unvalidated.
+        for installed in [
+            Version::new(0, 70, 0),
+            Version::new(0, 80, 10),
+            Version::new(1, 8, 0),
+        ] {
+            let plan = plan_pi_update(Some(&installed), true, &published);
+            assert!(plan.update_available, "{installed}");
+            assert_eq!(plan.target.as_deref(), Some("1.9.0"));
+            assert!(!plan.target_validated);
+            assert_eq!(plan.validated_series, "0.80.x and 1.0–1.8");
+        }
 
-        let current = plan_pi_update(Some(&Version::new(1, 8, 0)), true, &published);
+        let current = plan_pi_update(Some(&Version::new(1, 9, 0)), true, &published);
         assert!(!current.update_available);
-        assert_eq!(current.newer_unsupported.as_deref(), Some("1.9.0"));
-
-        let behind = plan_pi_update(Some(&Version::new(1, 7, 0)), true, &published);
-        assert!(behind.update_available);
 
         let unmanaged = plan_pi_update(Some(&Version::new(0, 80, 9)), false, &published);
         assert!(!unmanaged.update_available);
         assert!(!unmanaged.can_update);
 
-        // Today's npm: 1.8.0 is the latest release and is supported, so nothing is "unsupported".
-        let today = plan_pi_update(
+        // A validated latest release is offered without a warning.
+        let validated = plan_pi_update(
             Some(&Version::new(0, 80, 10)),
             true,
             &releases("1.8.0", &["0.80.10", "0.87.1", "1.8.0"]),
         );
-        assert!(today.update_available);
-        assert_eq!(today.latest_compatible.as_deref(), Some("1.8.0"));
-        assert_eq!(today.newer_unsupported, None);
+        assert!(validated.update_available);
+        assert_eq!(validated.target.as_deref(), Some("1.8.0"));
+        assert!(validated.target_validated);
+
+        // A pre-release `latest` tag falls back to the newest stable release.
+        let tagged_beta = plan_pi_update(
+            Some(&Version::new(1, 7, 0)),
+            true,
+            &releases("2.0.0-beta.1", &["1.7.0", "1.8.0", "2.0.0-beta.1"]),
+        );
+        assert_eq!(tagged_beta.target.as_deref(), Some("1.8.0"));
+    }
+
+    #[test]
+    fn drops_trust_flags_for_old_pi_only_in_trusted_projects() {
+        let args = ["list".to_owned(), "--no-approve".to_owned()];
+        let current = PiFeatures::CURRENT;
+        let old = PiFeatures::for_version(Some(&Version::new(0, 70, 0)));
+
+        assert_eq!(
+            adapt_trust_args(&args, current, false).unwrap(),
+            ["list", "--no-approve"]
+        );
+        assert_eq!(adapt_trust_args(&args, old, true).unwrap(), ["list"]);
+        let refused = adapt_trust_args(&args, old, false).unwrap_err().to_string();
+        assert!(refused.contains("0.79"), "{refused}");
+    }
+
+    /// An older Pi's installer may not exist or may ignore the pinned version and install whatever
+    /// is newest. The helper then refuses (exit 2) with the command to run instead of guessing.
+    #[test]
+    fn update_helper_refuses_old_installers_that_cannot_pin_a_version() {
+        let Ok(node) = which::which("node") else {
+            return;
+        };
+        let root = tempfile::tempdir().expect("temp dir");
+        let helper = crate::pi_login::install_helper_file(
+            root.path(),
+            super::UPDATE_HELPER_FILE,
+            super::UPDATE_HELPER_SOURCE,
+        )
+        .expect("helper");
+        for (name, config) in [
+            (
+                "unpinned",
+                r#"export function getSelfUpdateCommand(name) {
+                     return { command: "npm", args: ["install", "-g", name], display: "npm install -g " + name };
+                   }"#,
+            ),
+            ("missing", ""),
+        ] {
+            let pi_root = root.path().join(name);
+            std::fs::create_dir_all(pi_root.join("dist/utils")).expect("dist");
+            std::fs::write(
+                pi_root.join("dist/config.js"),
+                format!(
+                    r#"export const PACKAGE_NAME = "@earendil-works/pi-coding-agent";
+                       export function getSettingsPath() {{ return "missing-settings.json"; }}
+                       {config}"#
+                ),
+            )
+            .expect("config");
+            std::fs::write(
+                pi_root.join("dist/utils/child-process.js"),
+                r#"export const spawnProcess = () => { throw new Error("must not run"); };"#,
+            )
+            .expect("child process");
+
+            let output = std::process::Command::new(&node)
+                .arg(&helper)
+                .arg(&pi_root)
+                .arg("1.9.0")
+                .env_remove("PI_SELF_UPDATE_COMMAND")
+                .output()
+                .expect("runs");
+            assert_eq!(output.status.code(), Some(2), "{name}");
+            assert!(
+                String::from_utf8_lossy(&output.stderr)
+                    .contains("npm install -g @earendil-works/pi-coding-agent@1.9.0"),
+                "{name}: {}",
+                String::from_utf8_lossy(&output.stderr)
+            );
+        }
     }
 
     /// Pi 1.5+ config modules also export the user's configured self-update command and the install
