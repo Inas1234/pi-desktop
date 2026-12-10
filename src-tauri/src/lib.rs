@@ -23,6 +23,7 @@ mod models;
 mod packages;
 mod pi_login;
 mod project_context;
+mod project_files;
 mod projection;
 mod providers;
 mod pty;
@@ -165,6 +166,9 @@ pub fn run() {
             commands::file_diff,
             commands::discard_file_change,
             commands::open_changed_file,
+            commands::read_project_file,
+            commands::read_project_image,
+            commands::write_project_file,
             commands::list_terminal_shells,
             commands::open_terminal,
             commands::write_terminal,

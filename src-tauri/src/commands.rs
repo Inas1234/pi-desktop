@@ -17,7 +17,7 @@ use crate::{
         TerminalInfo, TerminalShell, TerminalShellOption,
     },
     packages::PiPackageManager,
-    sessions,
+    project_files, sessions,
     terminal::{self, EventSink, TerminalManager},
 };
 
@@ -581,6 +581,47 @@ pub fn open_changed_file(
             "Opening files requires the desktop build".into(),
         ))
     }
+}
+
+#[tauri::command]
+pub async fn read_project_file(
+    project_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> AppResult<project_files::ProjectFile> {
+    let project = project_path(&state, &project_id)?;
+    tokio::task::spawn_blocking(move || project_files::read_file(&project, &path))
+        .await
+        .map_err(|error| AppError::Message(error.to_string()))?
+}
+
+#[tauri::command]
+pub async fn read_project_image(
+    project_id: String,
+    path: String,
+    state: State<'_, AppState>,
+) -> AppResult<tauri::ipc::Response> {
+    let project = project_path(&state, &project_id)?;
+    let bytes = tokio::task::spawn_blocking(move || project_files::read_image(&project, &path))
+        .await
+        .map_err(|error| AppError::Message(error.to_string()))??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
+#[tauri::command]
+pub async fn write_project_file(
+    project_id: String,
+    path: String,
+    content: String,
+    expected_modified_ms: u64,
+    state: State<'_, AppState>,
+) -> AppResult<project_files::SavedProjectFile> {
+    let project = project_path(&state, &project_id)?;
+    tokio::task::spawn_blocking(move || {
+        project_files::write_file(&project, &path, &content, expected_modified_ms)
+    })
+    .await
+    .map_err(|error| AppError::Message(error.to_string()))?
 }
 
 fn command(command_type: &str) -> Map<String, Value> {

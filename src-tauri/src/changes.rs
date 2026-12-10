@@ -435,7 +435,7 @@ pub fn validate_relative_path(input: &str) -> AppResult<String> {
 
 /// Joins a validated relative path to the project and confirms that symlinks or junctions do
 /// not lead outside it.
-fn resolve_inside(project_path: &Path, relative: &str) -> AppResult<PathBuf> {
+pub(crate) fn resolve_inside(project_path: &Path, relative: &str) -> AppResult<PathBuf> {
     let root = std::fs::canonicalize(project_path)?;
     let candidate = relative
         .split('/')
