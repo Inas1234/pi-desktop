@@ -6,6 +6,7 @@ const MAX_DEPTH: usize = 8;
 const MAX_COLLECTION_ITEMS: usize = 128;
 const MAX_STRING_BYTES: usize = 8 * 1024;
 const MAX_KEY_BYTES: usize = 512;
+const MAX_ATTACHMENT_NAMES: usize = 32;
 const TRUNCATED_TEXT: &str = "… output truncated …\n";
 
 /// Whether a Pi message never appears in the transcript. Pi 1.x opens every run with its system
@@ -73,6 +74,9 @@ pub fn project_message(message: &mut Value) {
         .and_then(Value::as_str)
         .unwrap_or_default()
         .to_owned();
+    if role == "user" {
+        project_user_message(message);
+    }
     if matches!(role.as_str(), "toolResult" | "custom") {
         if let Some(content) = message.get_mut("content") {
             bound_text_content(content);
@@ -87,6 +91,93 @@ pub fn project_message(message: &mut Value) {
                 project_field(block, "arguments", "argumentsTruncated");
             }
         }
+    }
+}
+
+/// Splits the leading `<file name="…">…</file>` blocks Pi's CLI format (and Pi Desktop's
+/// attachments) put before a prompt from the text the user typed. Only blocks at the very start
+/// count, so a user who writes such a tag mid-message keeps their text.
+pub fn split_leading_file_blocks(text: &str) -> (Vec<String>, &str) {
+    const OPEN: &str = "<file name=\"";
+    const CLOSE: &str = "</file>";
+    let mut names = Vec::new();
+    let mut rest = text;
+    while names.len() < MAX_ATTACHMENT_NAMES {
+        let Some(after_open) = rest.strip_prefix(OPEN) else {
+            break;
+        };
+        let Some(name_end) = after_open.find("\">") else {
+            break;
+        };
+        let name = &after_open[..name_end];
+        if name.contains('\n') {
+            break;
+        }
+        let body = &after_open[name_end + 2..];
+        let Some(close) = body.find(CLOSE) else {
+            break;
+        };
+        names.push(name.to_owned());
+        let after = &body[close + CLOSE.len()..];
+        rest = after
+            .strip_prefix("\r\n")
+            .or_else(|| after.strip_prefix('\n'))
+            .unwrap_or(after);
+    }
+    if names.is_empty() {
+        return (names, text);
+    }
+    (names, rest)
+}
+
+/// Moves inlined attachments out of a user message: the file text never crosses IPC, and image
+/// data is dropped because the transcript does not show it.
+fn project_user_message(message: &mut Value) {
+    let mut names = Vec::new();
+    match message.get_mut("content") {
+        Some(Value::String(text)) => {
+            let (found, rest) = split_leading_file_blocks(text);
+            if !found.is_empty() {
+                *text = rest.to_owned();
+                names = found;
+            }
+        }
+        Some(Value::Array(blocks)) => {
+            let mut first_text = true;
+            for block in blocks.iter_mut() {
+                match block.get("type").and_then(Value::as_str) {
+                    Some("text") if first_text => {
+                        first_text = false;
+                        if let Some(Value::String(text)) = block.get_mut("text") {
+                            let (found, rest) = split_leading_file_blocks(text);
+                            if !found.is_empty() {
+                                *text = rest.to_owned();
+                                names = found;
+                            }
+                        }
+                    }
+                    Some("image") => {
+                        if let Some(object) = block.as_object_mut()
+                            && object.contains_key("data")
+                        {
+                            object.insert("data".into(), Value::String(String::new()));
+                            object.insert("dataOmitted".into(), Value::Bool(true));
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        _ => {}
+    }
+    if !names.is_empty()
+        && let Some(object) = message.as_object_mut()
+    {
+        let entries = names
+            .into_iter()
+            .map(|name| json!({ "name": truncate_start(&name, MAX_KEY_BYTES).0 }))
+            .collect();
+        object.insert("attachments".into(), Value::Array(entries));
     }
 }
 
@@ -310,14 +401,21 @@ fn truncate_start(value: &str, max_bytes: usize) -> (String, bool) {
 mod tests {
     use serde_json::{Value, json};
 
-    use super::{MAX_DETAILS_BYTES, is_hidden_event, project_event, project_message};
+    use super::{
+        MAX_DETAILS_BYTES, is_hidden_event, project_event, project_message,
+        split_leading_file_blocks,
+    };
 
     #[test]
     fn hides_pi_1x_system_prompt_events_and_keeps_structured_only_results() {
         let system = json!({"type":"message_start","message":{"role":"system","content":"","sections":{"preamble":"x"}}});
         assert!(is_hidden_event(&system));
-        assert!(!is_hidden_event(&json!({"type":"message_start","message":{"role":"user","content":"hi"}})));
-        assert!(!is_hidden_event(&json!({"type":"agent_end","messages":[{"role":"system"}]})));
+        assert!(!is_hidden_event(
+            &json!({"type":"message_start","message":{"role":"user","content":"hi"}})
+        ));
+        assert!(!is_hidden_event(
+            &json!({"type":"agent_end","messages":[{"role":"system"}]})
+        ));
 
         // A text result drops the duplicate; a structured-only result (an MCP tool) keeps it.
         let mut text = json!({"type":"tool_execution_end","toolCallId":"a","result":{"content":[{"type":"text","text":"hi"}],"structuredContent":"hi"}});
@@ -418,5 +516,52 @@ mod tests {
         project_event(&mut error);
         assert!(error["extensionPath"].as_str().unwrap().len() < 9_000);
         assert!(error["error"].as_str().unwrap().len() < 50_000);
+    }
+
+    #[test]
+    fn strips_leading_file_blocks() {
+        let text =
+            "<file name=\"C:/a.md\">\nhello\n</file>\n<file name=\"C:/b.png\"></file>\nfix it";
+        let (names, rest) = split_leading_file_blocks(text);
+        assert_eq!(names, vec!["C:/a.md".to_owned(), "C:/b.png".to_owned()]);
+        assert_eq!(rest, "fix it");
+    }
+
+    #[test]
+    fn keeps_file_tags_that_are_not_leading() {
+        let text = "see <file name=\"x\">y</file>";
+        let (names, rest) = split_leading_file_blocks(text);
+        assert!(names.is_empty());
+        assert_eq!(rest, text);
+    }
+
+    #[test]
+    fn unterminated_block_is_left_alone() {
+        let text = "<file name=\"x\">abc";
+        let (names, rest) = split_leading_file_blocks(text);
+        assert!(names.is_empty());
+        assert_eq!(rest, text);
+    }
+
+    #[test]
+    fn projects_user_message_attachments() {
+        let mut message = json!({"role":"user","content":[
+            {"type":"text","text":"<file name=\"a\"></file>\nhi"},
+            {"type":"image","data":"AAAA","mimeType":"image/png"}
+        ]});
+        project_message(&mut message);
+        assert_eq!(message["content"][0]["text"], "hi");
+        assert_eq!(message["attachments"], json!([{"name":"a"}]));
+        assert_eq!(message["content"][1]["data"], "");
+        assert_eq!(message["content"][1]["dataOmitted"], true);
+
+        let mut plain = json!({"role":"user","content":"<file name=\"b.md\">\nx\n</file>\nok"});
+        project_message(&mut plain);
+        assert_eq!(plain["content"], "ok");
+        assert_eq!(plain["attachments"], json!([{"name":"b.md"}]));
+
+        let mut untouched = json!({"role":"user","content":"hello"});
+        project_message(&mut untouched);
+        assert!(untouched.get("attachments").is_none());
     }
 }

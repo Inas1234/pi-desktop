@@ -632,7 +632,7 @@ fn parse_summary(
                         .get("message")
                         .and_then(|message| message.get("content"))
                         .and_then(extract_text)
-                        .map(|text| truncate(&text, 120));
+                        .map(|text| preview_text(&text));
                 }
             }
             _ => {}
@@ -685,6 +685,16 @@ fn same_path(left: &Path, right: &Path) -> bool {
         (Ok(left), Ok(right)) => left == right,
         _ => left == right,
     }
+}
+
+/// A chat's preview line: the first prompt without the file text attachments inlined into it.
+fn preview_text(text: &str) -> String {
+    let (names, rest) = projection::split_leading_file_blocks(text);
+    let rest = rest.trim();
+    if rest.is_empty() && !names.is_empty() {
+        return truncate(&names.join(", "), 120);
+    }
+    truncate(rest, 120)
 }
 
 #[cfg(test)]
@@ -912,5 +922,17 @@ mod tests {
         let page = load_message_page(hidden.path(), None, 10).unwrap();
         assert_eq!(page.messages.len(), 1);
         assert_eq!(page.messages[0]["role"], "user");
+    }
+
+    #[test]
+    fn preview_leaves_out_inlined_attachments() {
+        assert_eq!(
+            super::preview_text("<file name=\"a.md\">\nbody\n</file>\nSummarise it"),
+            "Summarise it"
+        );
+        assert_eq!(
+            super::preview_text("<file name=\"a.md\">\nbody\n</file>\n"),
+            "a.md"
+        );
     }
 }
