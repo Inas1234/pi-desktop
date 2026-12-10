@@ -6,9 +6,9 @@ import { useSyncExternalStore } from "react";
  * only decides which of them is on screen. It imports nothing so every other store can use it.
  */
 
-export type DockTab = "changes" | "browser" | "artifacts";
+export type DockTab = "changes" | "files" | "browser" | "artifacts";
 
-export const DOCK_TABS: readonly DockTab[] = ["changes", "browser", "artifacts"];
+export const DOCK_TABS: readonly DockTab[] = ["changes", "files", "browser", "artifacts"];
 
 export interface DockState {
   open: boolean;
@@ -124,11 +124,12 @@ export const dockStore = {
 
 const SHORTCUT_TABS: Record<string, DockTab | undefined> = {
   g: "changes",
+  e: "files",
   b: "browser",
   a: "artifacts",
 };
 
-/** Ctrl+Shift+G, B and A open the dock on their tab, or close it from that tab. Returns
+/** Ctrl+Shift+G, E, B and A open the dock on their tab, or close it from that tab. Returns
  * true when the event was one of them and has been handled. */
 export function handleDockShortcut(event: KeyboardEvent): boolean {
   if (!event.ctrlKey || !event.shiftKey || event.altKey) return false;

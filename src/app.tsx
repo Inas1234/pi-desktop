@@ -22,6 +22,7 @@ import { setupHeadline } from "@/lib/runtime";
 import { appStore, useAppStore } from "@/stores/app-store";
 import { browserStore } from "@/stores/browser-store";
 import { handleDockShortcut, useDockStore } from "@/stores/dock-store";
+import { filesStore } from "@/stores/files-store";
 import { terminalStore, useTerminalStore } from "@/stores/terminal-store";
 
 const SettingsDialog = lazy(() =>
@@ -120,6 +121,10 @@ export default function App() {
       if (event.ctrlKey && event.key === ",") {
         event.preventDefault();
         appStore.setSettingsOpen(true);
+      }
+      if (event.ctrlKey && !event.shiftKey && !event.altKey && event.key.toLowerCase() === "p") {
+        event.preventDefault();
+        if (appStore.getSnapshot().activeProjectId) filesStore.requestQuickOpen();
       }
       if (event.ctrlKey && event.shiftKey && event.key.toLowerCase() === "f") {
         event.preventDefault();

@@ -26,8 +26,10 @@ import type {
   PiModel,
   PiPackageRecord,
   PiUpdateReport,
+  ProjectFile,
   ProjectRecord,
   ProviderCredentialStatus,
+  SavedProjectFile,
   SessionPage,
   SessionSummary,
   TerminalEvent,
@@ -194,6 +196,17 @@ export const desktop = {
     call<void>("discard_file_change", { projectId, path }),
   openChangedFile: (projectId: string, path: string) =>
     call<void>("open_changed_file", { projectId, path }),
+  readProjectFile: (projectId: string, path: string) =>
+    call<ProjectFile>("read_project_file", { projectId, path }),
+  readProjectImage: (projectId: string, path: string) =>
+    call<ArrayBuffer>("read_project_image", { projectId, path }),
+  writeProjectFile: (
+    projectId: string,
+    path: string,
+    content: string,
+    expectedModifiedMs: number,
+  ) =>
+    call<SavedProjectFile>("write_project_file", { projectId, path, content, expectedModifiedMs }),
   listTerminalShells: () => call<TerminalShellOption[]>("list_terminal_shells"),
   async openTerminal(
     projectId: string,

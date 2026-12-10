@@ -439,6 +439,23 @@ export interface SessionSearchPage {
   nextCursor: number | null;
 }
 
+/** A project file read for the Files tab (`read_project_file`). Text is LF-normalised. */
+export interface ProjectFile {
+  path: string;
+  kind: "text" | "image" | "binary";
+  content: string | null;
+  lineEnding: "lf" | "crlf";
+  bom: boolean;
+  bytes: number;
+  modifiedMs: number;
+  tooLarge: boolean;
+}
+
+export interface SavedProjectFile {
+  modifiedMs: number;
+  bytes: number;
+}
+
 export interface FileMention {
   path: string;
   isDir: boolean;

@@ -21,6 +21,7 @@ export function shortcutGroups(quickEntryShortcut: string): ShortcutGroup[] {
         ["Ctrl+K", "Command palette"],
         ["Ctrl+B", "Toggle sidebar"],
         ["Ctrl+Shift+F", "Search chats"],
+        ["Ctrl+P", "Open a project file"],
         ["Ctrl+L", "Choose model"],
         ["Ctrl+,", "Settings"],
         ["Ctrl+/", "Keyboard shortcuts"],
@@ -38,7 +39,17 @@ export function shortcutGroups(quickEntryShortcut: string): ShortcutGroup[] {
         ["/", "Commands"],
         ["Shift+Tab", "Cycle thinking level"],
         ["Esc", "Stop Pi"],
-        ["Ctrl+V", "Paste an image"],
+        ["Ctrl+V", "Paste an image or file"],
+      ],
+    },
+    {
+      title: "Files",
+      items: [
+        ["Ctrl+Shift+E", "Show or hide Files"],
+        ["Double-click", "Edit the file"],
+        ["Ctrl+S", "Save"],
+        ["Esc", "Stop editing"],
+        ["Ctrl+click a path", "Open it in VS Code or the default app"],
       ],
     },
   ];

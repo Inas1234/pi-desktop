@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { Dock } from "@/components/dock";
 import { desktop } from "@/lib/bridge";
+import { qolDesktop } from "@/lib/qol-bridge";
 import type { ChangesReport, ProjectRecord } from "@/lib/types";
 import { createRuntime } from "@/stores/app-store";
 import { artifactPanel } from "@/stores/artifact-panel";
@@ -108,9 +109,9 @@ describe("Dock", () => {
     await screen.findByText("Working tree clean.");
     expect(screen.getByRole("tab", { name: "Changes" })).toHaveFocus();
 
-    await user.keyboard("{ArrowRight}{ArrowRight}");
+    await user.keyboard("{ArrowRight}{ArrowRight}{ArrowRight}");
     expect(screen.getByRole("tab", { name: "Artifacts" })).toHaveFocus();
-    // Passing over Browser did not mount it.
+    // Passing over Files and Browser did not mount them.
     expect(dockStore.getState().tab).toBe("changes");
     expect(command).not.toHaveBeenCalled();
 
@@ -200,6 +201,26 @@ describe("Dock", () => {
     expect(dockStore.getState().width).toBe(before + 24);
     expect(handle).toHaveAttribute("aria-valuenow", String(before + 24));
     expect(localStorage.getItem("pi-desktop:dock-width")).toBe(String(before + 24));
+  });
+
+  it("toggles the Files tab with Ctrl+Shift+E", async () => {
+    vi.spyOn(qolDesktop, "searchProjectFiles").mockResolvedValue([]);
+    render(<Shell />);
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "E", ctrlKey: true, shiftKey: true, cancelable: true }),
+      );
+    });
+    expect(dockStore.getState()).toMatchObject({ open: true, tab: "files" });
+    expect(
+      await screen.findByRole("combobox", { name: "Find a file by name" }),
+    ).toBeInTheDocument();
+    act(() => {
+      window.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "E", ctrlKey: true, shiftKey: true, cancelable: true }),
+      );
+    });
+    expect(dockStore.getState().open).toBe(false);
   });
 
   it("keeps the browser usable and explains the other tabs when no project is open", async () => {

@@ -31,24 +31,30 @@ import {
 const ChangesPanel = lazy(() =>
   import("@/components/changes-panel").then((module) => ({ default: module.ChangesPanel })),
 );
+const FilesPanel = lazy(() =>
+  import("@/components/files-panel").then((module) => ({ default: module.FilesPanel })),
+);
 const BrowserPanel = lazy(() =>
   import("@/components/browser-panel").then((module) => ({ default: module.BrowserPanel })),
 );
 
 const TAB_LABEL: Record<DockTab, string> = {
   changes: "Changes",
+  files: "Files",
   browser: "Browser",
   artifacts: "Artifacts",
 };
 
 const TAB_SHORTCUT: Record<DockTab, string> = {
   changes: "Ctrl+Shift+G",
+  files: "Ctrl+Shift+E",
   browser: "Ctrl+Shift+B",
   artifacts: "Ctrl+Shift+A",
 };
 
 const NEEDS_PROJECT: Record<Exclude<DockTab, "browser">, string> = {
   changes: "Open a project to see the files Pi changes in it.",
+  files: "Open a project to view and edit its files.",
   artifacts: "Open a project to see the previews and plans Pi produces in it.",
 };
 
@@ -124,6 +130,8 @@ export function Dock({ project, runtime }: DockProps) {
     panel = <p className="dock-state">{NEEDS_PROJECT[dock.tab]}</p>;
   } else if (dock.tab === "changes") {
     panel = <ChangesPanel key={project.id} project={project} runtime={runtime} />;
+  } else if (dock.tab === "files") {
+    panel = <FilesPanel key={project.id} project={project} runtime={runtime} />;
   } else {
     panel = <ArtifactsTab project={project} runtime={runtime} />;
   }

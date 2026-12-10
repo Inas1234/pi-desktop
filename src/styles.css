@@ -5719,6 +5719,272 @@ textarea {
 }
 
 /* ==========================================================================
+   Files tab (files-panel.tsx): open-file strip, quick open, viewer, editor
+   ========================================================================== */
+.files-panel {
+  /* Shares the diff view's syntax-light tokens (.syntax-*). */
+  --changes-dim: color-mix(in srgb, var(--muted) 80%, var(--fg));
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+.files-toolbar {
+  display: flex;
+  height: 30px;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border);
+  white-space: nowrap;
+}
+.files-tabs {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: stretch;
+  align-self: stretch;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.files-tab {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-right: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+}
+.files-tab[data-active] {
+  background: var(--hover);
+  color: var(--fg);
+}
+.files-tab button {
+  display: flex;
+  height: 100%;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.files-tab button:first-child {
+  max-width: 180px;
+  overflow: hidden;
+  padding: 0 4px 0 10px;
+  text-overflow: ellipsis;
+}
+.files-tab-close {
+  padding: 0 8px 0 2px;
+  color: var(--faint);
+}
+.files-tab-close:hover,
+.files-tab button:focus-visible {
+  color: var(--fg);
+}
+.files-tab button:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.files-dirty {
+  color: var(--warning);
+  font-size: 8px;
+}
+.files-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 2px;
+}
+.files-actions [aria-pressed] {
+  height: 22px;
+  padding: 0 8px;
+  border-color: var(--border);
+}
+.files-actions [aria-pressed="true"] {
+  border-color: var(--ring);
+  background: var(--hover);
+  color: var(--fg);
+}
+.files-quick-open {
+  display: flex;
+  max-height: 50%;
+  flex: none;
+  flex-direction: column;
+  border-bottom: 1px solid var(--border);
+}
+.files-quick-input {
+  height: 30px;
+  flex: none;
+  padding: 0 12px;
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--canvas);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  outline: none;
+}
+.files-quick-input:focus-visible {
+  border-bottom-color: var(--ring);
+}
+.files-quick-results {
+  overflow: auto;
+}
+.files-quick-item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 3px 12px;
+  font-size: 11px;
+  cursor: pointer;
+}
+.files-quick-item[aria-selected="true"],
+.files-quick-item:hover {
+  background: var(--hover);
+}
+.files-quick-name {
+  color: var(--fg);
+}
+.files-quick-path {
+  overflow: hidden;
+  color: var(--faint);
+  font-size: 10px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.files-quick-empty {
+  margin: 0;
+  padding: 10px 12px;
+  color: var(--muted);
+  font-size: 11px;
+}
+.files-conflict {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 6px 4px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--warning);
+  font-size: 11px;
+}
+.files-conflict span {
+  margin-right: auto;
+}
+.files-view {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+  background: var(--canvas);
+  font-size: 11px;
+  outline: none;
+}
+.files-view:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
+.files-canvas {
+  position: relative;
+  min-width: 100%;
+}
+.files-row {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  width: max-content;
+  min-width: 100%;
+  height: 18px;
+  line-height: 18px;
+  white-space: pre;
+}
+.files-row[data-target] {
+  background: var(--hover);
+}
+.files-num {
+  flex: none;
+  padding: 0 10px 0 6px;
+  color: var(--faint);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+}
+.files-row[data-target] .files-num {
+  color: var(--info);
+}
+.files-code {
+  padding-right: 12px;
+}
+.files-editor {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  background: var(--canvas);
+  font-size: 11px;
+  line-height: 18px;
+}
+.files-editor-gutter {
+  flex: none;
+  overflow: hidden;
+  padding: 0 10px 0 6px;
+  color: var(--faint);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: pre;
+  user-select: none;
+}
+.files-editor-text {
+  min-width: 0;
+  flex: 1;
+  padding: 0 12px 0 0;
+  border: 0;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  line-height: inherit;
+  outline: none;
+  resize: none;
+  tab-size: 2;
+  white-space: pre;
+}
+.files-image {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  overflow: auto;
+  padding: 16px;
+  background: var(--canvas);
+}
+.files-image img {
+  max-width: 100%;
+  height: auto;
+  image-rendering: auto;
+}
+.files-image-meta {
+  color: var(--muted);
+  font-size: 10px;
+}
+.files-notice {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+.files-notice p {
+  margin: 0;
+}
+
+/* ==========================================================================
    Embedded terminal panel (terminal-panel.tsx) and "Run in terminal" actions
    --------------------------------------------------------------------------
    The bar is chrome (--subtle); the active tab takes the terminal's own

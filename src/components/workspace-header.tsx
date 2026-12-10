@@ -1,4 +1,4 @@
-import { Boxes, GitCompare, Globe } from "lucide-react";
+import { Boxes, FileText, GitCompare, Globe } from "lucide-react";
 
 import { ArtifactsToggle } from "@/components/artifacts-host";
 import { Button } from "@/components/ui/button";
@@ -14,6 +14,7 @@ export function WorkspaceHeader({ runtime }: WorkspaceHeaderProps) {
   const shown = useDockStore((value) => (value.open ? value.tab : null));
   const changesOpen = shown === "changes";
   const browserOpen = shown === "browser";
+  const filesOpen = shown === "files";
   return (
     <div className="workspace-header">
       <div className="workspace-header-session">
@@ -56,6 +57,18 @@ export function WorkspaceHeader({ runtime }: WorkspaceHeaderProps) {
         >
           <GitCompare size={13} />
           <span>Changes</span>
+        </Button>
+        <Button
+          className="workspace-package-button"
+          variant="ghost"
+          size="compact"
+          aria-label={filesOpen ? "Hide files" : "Show files"}
+          aria-pressed={filesOpen}
+          title="Files (Ctrl+Shift+E)"
+          onClick={() => dockStore.toggle("files")}
+        >
+          <FileText size={13} />
+          <span>Files</span>
         </Button>
         <Button
           className="workspace-package-button"
