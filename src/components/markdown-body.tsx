@@ -6,6 +6,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import { Button } from "@/components/ui/button";
+import { looksLikeFilePath, openFileTarget, parseFileTarget } from "@/lib/file-links";
 import { snippetKind } from "@/lib/terminal-snippets";
 import { appStore } from "@/stores/app-store";
 import { browserStore } from "@/stores/browser-store";
@@ -15,12 +16,27 @@ function Code({ className, children, ...props }: React.ComponentProps<"code">) {
   const [copied, setCopied] = useState(false);
   const text = String(children ?? "").replace(/\n$/, "");
   const block = Boolean(className?.includes("language-")) || text.includes("\n");
-  if (!block)
+  if (!block) {
+    if (looksLikeFilePath(text)) {
+      return (
+        <button
+          type="button"
+          className="file-link"
+          title="Open in Files (Ctrl+click: VS Code or the default app)"
+          onClick={(event) => openFileTarget(text, event)}
+        >
+          <code className="inline-code" {...props}>
+            {children}
+          </code>
+        </button>
+      );
+    }
     return (
       <code className="inline-code" {...props}>
         {children}
       </code>
     );
+  }
   const language = /language-([\w+-]+)/.exec(className ?? "")?.[1];
   const runnable = snippetKind(language) !== null;
   return (
@@ -64,6 +80,20 @@ function Code({ className, children, ...props }: React.ComponentProps<"code">) {
 
 function Link({ href, ...props }: React.ComponentProps<"a">) {
   const external = href && /^https?:\/\//i.test(href);
+  if (!external && href && parseFileTarget(href)) {
+    return (
+      <a
+        href={href}
+        className="file-link"
+        title="Open in Files (Ctrl+click: VS Code or the default app)"
+        onClick={(event) => {
+          event.preventDefault();
+          openFileTarget(href, event);
+        }}
+        {...props}
+      />
+    );
+  }
   return (
     <a
       href={external ? href : undefined}

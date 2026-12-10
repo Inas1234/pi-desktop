@@ -1,8 +1,10 @@
+import { FileText } from "lucide-react";
 import { memo, useEffect, useMemo, useState } from "react";
 import { ArtifactPreviewButtons } from "@/components/artifacts-host";
 import { Markdown } from "@/components/lazy-markdown";
 import { StructuredData } from "@/components/structured-data";
 import { SubagentCard } from "@/components/subagent-card";
+import { openFileTarget, parseFileTarget } from "@/lib/file-links";
 import { subagentGroupFromTool } from "@/lib/subagents";
 import { toolLineChanges } from "@/lib/tool-line-changes";
 import type { ToolItem } from "@/lib/types";
@@ -38,6 +40,8 @@ function GenericToolCard({ tool }: { tool: ToolItem }) {
   const [expanded, setExpanded] = useState(tool.status !== "success");
   const detail = useMemo(() => summary(tool), [tool]);
   const lineChanges = useMemo(() => toolLineChanges(tool), [tool]);
+  const openable =
+    ["read", "write", "edit"].includes(tool.name) && parseFileTarget(detail) !== null;
 
   useEffect(() => {
     if (tool.status === "error") setExpanded(true);
@@ -46,37 +50,50 @@ function GenericToolCard({ tool }: { tool: ToolItem }) {
 
   return (
     <section className="tool-card" data-status={tool.status}>
-      <button
-        type="button"
-        className="tool-header"
-        aria-expanded={expanded}
-        onClick={() => setExpanded((value) => !value)}
-      >
-        <span className="tool-chevron" data-open={expanded}>
-          {expanded ? "−" : "+"}
-        </span>
-        <span className="tool-prefix">
-          {tool.status === "running" ? "[~]" : tool.status === "success" ? "[+]" : "[x]"}
-        </span>
-        <strong>{tool.name}</strong>
-        <span className="tool-summary">{detail}</span>
-        {lineChanges && (
-          <span
-            className="tool-line-changes"
-            title={`${lineChanges.added} added, ${lineChanges.removed} removed`}
-          >
-            {lineChanges.added > 0 && (
-              <span className="tool-lines-added">+{lineChanges.added}</span>
-            )}
-            {lineChanges.removed > 0 && (
-              <span className="tool-lines-removed">-{lineChanges.removed}</span>
-            )}
+      <div className="tool-header-row">
+        <button
+          type="button"
+          className="tool-header"
+          aria-expanded={expanded}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          <span className="tool-chevron" data-open={expanded}>
+            {expanded ? "−" : "+"}
           </span>
+          <span className="tool-prefix">
+            {tool.status === "running" ? "[~]" : tool.status === "success" ? "[+]" : "[x]"}
+          </span>
+          <strong>{tool.name}</strong>
+          <span className="tool-summary">{detail}</span>
+          {lineChanges && (
+            <span
+              className="tool-line-changes"
+              title={`${lineChanges.added} added, ${lineChanges.removed} removed`}
+            >
+              {lineChanges.added > 0 && (
+                <span className="tool-lines-added">+{lineChanges.added}</span>
+              )}
+              {lineChanges.removed > 0 && (
+                <span className="tool-lines-removed">-{lineChanges.removed}</span>
+              )}
+            </span>
+          )}
+          <span className="tool-state">
+            {tool.status === "running" ? "running" : tool.status === "success" ? "done" : "error"}
+          </span>
+        </button>
+        {openable && (
+          <button
+            type="button"
+            className="tool-open-file"
+            aria-label={`Open ${detail} in Files`}
+            title="Open in Files (Ctrl+click: VS Code or the default app)"
+            onClick={(event) => openFileTarget(detail, event)}
+          >
+            <FileText size={12} aria-hidden="true" />
+          </button>
         )}
-        <span className="tool-state">
-          {tool.status === "running" ? "running" : tool.status === "success" ? "done" : "error"}
-        </span>
-      </button>
+      </div>
       <ArtifactPreviewButtons item={tool} />
       {expanded && (
         <div className="tool-content">

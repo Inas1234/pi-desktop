@@ -1306,6 +1306,47 @@ textarea {
 .tool-card[data-status="error"] {
   border-color: color-mix(in srgb, var(--error) 45%, var(--border));
 }
+.file-link {
+  border: 0;
+  padding: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--faint);
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.file-link:hover {
+  text-decoration-color: currentColor;
+}
+.file-link:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: 1px;
+}
+.tool-header-row {
+  display: flex;
+  align-items: stretch;
+}
+.tool-open-file {
+  display: flex;
+  width: 30px;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.tool-open-file:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+.tool-open-file:focus-visible {
+  outline: 1px solid var(--ring);
+  outline-offset: -1px;
+}
 .tool-header {
   display: flex;
   width: 100%;
@@ -1319,6 +1360,10 @@ textarea {
 }
 .tool-header:hover {
   background: var(--hover);
+}
+.tool-header-row > .tool-header {
+  min-width: 0;
+  flex: 1;
 }
 .tool-header strong {
   font-family: inherit;
