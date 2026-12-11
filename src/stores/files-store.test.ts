@@ -5,11 +5,16 @@ import type { ProjectFile } from "@/lib/types";
 const mocks = vi.hoisted(() => ({
   readProjectFile: vi.fn(),
   writeProjectFile: vi.fn(),
+  setUnsavedEdits: vi.fn(),
   showError: vi.fn(),
 }));
 
 vi.mock("@/lib/bridge", () => ({
-  desktop: { readProjectFile: mocks.readProjectFile, writeProjectFile: mocks.writeProjectFile },
+  desktop: {
+    readProjectFile: mocks.readProjectFile,
+    writeProjectFile: mocks.writeProjectFile,
+    setUnsavedEdits: mocks.setUnsavedEdits,
+  },
 }));
 vi.mock("@/stores/app-store", () => ({ appStore: { showError: mocks.showError } }));
 
@@ -42,6 +47,8 @@ beforeEach(() => {
   mocks.readProjectFile.mockReset();
   mocks.writeProjectFile.mockReset();
   mocks.showError.mockReset();
+  mocks.setUnsavedEdits.mockReset();
+  mocks.setUnsavedEdits.mockResolvedValue(undefined);
   disk = {};
   // Rust normalises the path; the fake lower-cases nothing but strips a leading "./".
   mocks.readProjectFile.mockImplementation(async (_project: string, path: string) => {
@@ -206,5 +213,34 @@ describe("files store", () => {
     await filesStore.openFile("p2", "a.ts");
     expect(filesStore.getState().projectId).toBe("p1");
     expect(mocks.showError).toHaveBeenCalledWith(expect.stringContaining("unsaved"));
+  });
+
+  it("tells Rust when unsaved edits appear and go away, so closing the window can ask", async () => {
+    disk.a = text("a.ts", "a");
+    await filesStore.openFile("p1", "a.ts");
+    expect(mocks.setUnsavedEdits).not.toHaveBeenCalled();
+    filesStore.setDraft("edit");
+    filesStore.setDraft("edit more");
+    expect(mocks.setUnsavedEdits.mock.calls).toEqual([[true]]);
+    filesStore.setDraft("a");
+    expect(mocks.setUnsavedEdits.mock.calls).toEqual([[true], [false]]);
+  });
+
+  it("a settle refresh that overlaps a save does not bring back the old text", async () => {
+    disk.a = text("a.ts", "old", 1);
+    await filesStore.openFile("p1", "a.ts");
+    filesStore.setDraft("new");
+    let landWrite: (value: { modifiedMs: number; bytes: number }) => void = () => {};
+    mocks.writeProjectFile.mockReturnValue(new Promise((resolve) => (landWrite = resolve)));
+    let landRead: (file: ProjectFile) => void = () => {};
+    mocks.readProjectFile.mockReturnValueOnce(new Promise((resolve) => (landRead = resolve)));
+    const saving = filesStore.save();
+    const refreshing = filesStore.refreshIfTouched("p1", null);
+    landWrite({ modifiedMs: 2, bytes: 3 });
+    await saving;
+    landRead(text("a.ts", "old", 1));
+    await refreshing;
+    expect(active()?.file).toMatchObject({ content: "new", modifiedMs: 2 });
+    expect(active()).toMatchObject({ dirty: false, conflict: false });
   });
 });

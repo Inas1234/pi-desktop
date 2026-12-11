@@ -9,6 +9,7 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicBool, Ordering},
     time::UNIX_EPOCH,
 };
 
@@ -29,6 +30,40 @@ pub const CHANGED_ON_DISK: &str = "FILE_CHANGED_ON_DISK:";
 const SNIFF_BYTES: usize = 8 * 1024;
 const BOM: &[u8] = b"\xEF\xBB\xBF";
 
+/// Whether the Files tab holds unsaved edits; the WebView reports it when it changes.
+static UNSAVED_EDITS: AtomicBool = AtomicBool::new(false);
+
+pub fn set_unsaved_edits(unsaved: bool) {
+    UNSAVED_EDITS.store(unsaved, Ordering::Relaxed);
+}
+
+#[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+pub fn has_unsaved_edits() -> bool {
+    UNSAVED_EDITS.load(Ordering::Relaxed)
+}
+
+/// What closing the main window does.
+#[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloseAction {
+    /// Minimise to tray: the window and its drafts stay alive.
+    Hide,
+    /// Ask before closing, because unsaved edits would be lost.
+    Confirm,
+    Close,
+}
+
+#[cfg_attr(not(feature = "desktop"), allow(dead_code))]
+pub fn close_action(minimize_to_tray: bool, unsaved: bool) -> CloseAction {
+    if minimize_to_tray {
+        CloseAction::Hide
+    } else if unsaved {
+        CloseAction::Confirm
+    } else {
+        CloseAction::Close
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ProjectFileKind {
@@ -42,6 +77,7 @@ pub enum ProjectFileKind {
 pub enum LineEnding {
     Lf,
     Crlf,
+    Mixed,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -69,8 +105,12 @@ pub struct SavedProjectFile {
 /// drive-letter case), and drops a trailing `:line[:col]` or `#Lline`.
 pub fn to_project_relative(project: &Path, input: &str) -> AppResult<String> {
     let mut value = input.trim().trim_start_matches('@').replace('\\', "/");
-    if value.len() > 7 && value[..7].eq_ignore_ascii_case("file://") {
-        value = value[7..].replace("%20", " ");
+    if let Some(rest) = value
+        .get(..7)
+        .filter(|scheme| scheme.eq_ignore_ascii_case("file://"))
+        .map(|_| value[7..].replace("%20", " "))
+    {
+        value = rest;
         // `file:///D:/x` leaves `/D:/x`.
         if value.as_bytes().get(2) == Some(&b':') && value.starts_with('/') {
             value.remove(0);
@@ -149,6 +189,41 @@ fn relative_to_root(project: &Path, value: &str) -> Option<String> {
     None
 }
 
+fn is_git_metadata(segment: &str) -> bool {
+    segment.eq_ignore_ascii_case(".git")
+}
+
+/// Refuses paths that reach git metadata by another spelling. Windows drops a trailing `.` or
+/// space from a name (`.git./config`), a nested repository has its own `.git`, and an 8.3 short
+/// name or a link can lead there too, so the resolved path is checked as well as the input.
+fn refuse_git_metadata(project: &Path, relative: &str, path: &Path) -> AppResult<()> {
+    let refused =
+        || AppError::Message("Invalid file path: git metadata cannot be opened here".into());
+    for segment in relative.split('/') {
+        if is_git_metadata(segment) {
+            return Err(refused());
+        }
+        if segment.ends_with('.') || segment.ends_with(' ') {
+            return Err(AppError::Message(format!(
+                "{relative} was not found in this project"
+            )));
+        }
+    }
+    let (Ok(root), Ok(resolved)) = (fs::canonicalize(project), fs::canonicalize(path)) else {
+        return Ok(());
+    };
+    let inside = resolved
+        .strip_prefix(&root)
+        .map_err(|_| AppError::Message("This file resolves outside the project folder".into()))?;
+    if inside
+        .components()
+        .any(|part| is_git_metadata(&part.as_os_str().to_string_lossy()))
+    {
+        return Err(refused());
+    }
+    Ok(())
+}
+
 fn resolve(project: &Path, input: &str) -> AppResult<(String, PathBuf, fs::Metadata)> {
     let relative = to_project_relative(project, input)?;
     let path = resolve_inside(project, &relative)?;
@@ -157,6 +232,7 @@ fn resolve(project: &Path, input: &str) -> AppResult<(String, PathBuf, fs::Metad
     if !metadata.is_file() {
         return Err(AppError::Message(format!("{relative} is not a file")));
     }
+    refuse_git_metadata(project, &relative, &path)?;
     Ok((relative, path, metadata))
 }
 
@@ -227,8 +303,16 @@ pub fn read_file(project: &Path, input: &str) -> AppResult<ProjectFile> {
         return Ok(file);
     };
     file.bom = bom;
-    if text.contains("\r\n") {
-        file.line_ending = LineEnding::Crlf;
+    let crlf = text.matches("\r\n").count();
+    if crlf > 0 {
+        // A textarea turns every line break into LF, so a file that mixes CRLF and LF cannot be
+        // saved without rewriting lines the user never touched: it is shown, not edited.
+        let lf = text.matches('\n').count();
+        file.line_ending = if crlf == lf {
+            LineEnding::Crlf
+        } else {
+            LineEnding::Mixed
+        };
         file.content = Some(text.replace("\r\n", "\n"));
     } else {
         file.content = Some(text.to_owned());
@@ -268,6 +352,12 @@ pub fn write_file(
             current.path
         )));
     }
+    if current.line_ending == LineEnding::Mixed {
+        return Err(AppError::Message(format!(
+            "{} has mixed line endings; edit it in another editor so they are kept",
+            current.path
+        )));
+    }
     if current.modified_ms != expected_modified_ms {
         return Err(AppError::Message(format!(
             "{CHANGED_ON_DISK} {} changed on disk since it was opened",
@@ -281,7 +371,7 @@ pub fn write_file(
     }
     match current.line_ending {
         LineEnding::Crlf => bytes.extend_from_slice(content.replace('\n', "\r\n").as_bytes()),
-        LineEnding::Lf => bytes.extend_from_slice(content.as_bytes()),
+        LineEnding::Lf | LineEnding::Mixed => bytes.extend_from_slice(content.as_bytes()),
     }
     let directory = path
         .parent()
@@ -447,5 +537,97 @@ mod tests {
         let file = read_file(directory.path(), "src/a.ts").unwrap();
         let big = "a".repeat(MAX_VIEW_BYTES as usize + 1);
         assert!(write_file(directory.path(), "src/a.ts", &big, file.modified_ms).is_err());
+    }
+
+    #[test]
+    fn closing_with_unsaved_edits_asks_first_unless_it_only_hides() {
+        assert_eq!(close_action(true, true), CloseAction::Hide);
+        assert_eq!(close_action(false, true), CloseAction::Confirm);
+        assert_eq!(close_action(false, false), CloseAction::Close);
+        set_unsaved_edits(true);
+        assert!(has_unsaved_edits());
+        set_unsaved_edits(false);
+        assert!(!has_unsaved_edits());
+    }
+
+    #[test]
+    fn multibyte_paths_do_not_panic() {
+        let directory = project();
+        fs::create_dir_all(directory.path().join("über")).unwrap();
+        fs::write(directory.path().join("über/ä.ts"), "x").unwrap();
+        assert_eq!(
+            to_project_relative(directory.path(), "über/ä.ts").unwrap(),
+            "über/ä.ts"
+        );
+        assert!(to_project_relative(directory.path(), "日本語/a.ts").is_ok());
+        assert_eq!(
+            read_file(directory.path(), "über/ä.ts").unwrap().path,
+            "über/ä.ts"
+        );
+    }
+
+    #[test]
+    fn mixed_line_endings_are_view_only() {
+        let directory = project();
+        fs::write(directory.path().join("m.txt"), b"a\r\nb\nc\r\n").unwrap();
+        let file = read_file(directory.path(), "m.txt").unwrap();
+        assert_eq!(file.line_ending, LineEnding::Mixed);
+        assert_eq!(file.content.as_deref(), Some("a\nb\nc\n"));
+        let error = write_file(directory.path(), "m.txt", "x", file.modified_ms)
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("mixed line endings"), "{error}");
+        assert_eq!(
+            fs::read(directory.path().join("m.txt")).unwrap(),
+            b"a\r\nb\nc\r\n"
+        );
+    }
+
+    #[test]
+    fn refuses_git_metadata_however_it_is_spelled() {
+        let directory = project();
+        fs::create_dir_all(directory.path().join(".git")).unwrap();
+        fs::write(directory.path().join(".git/config"), "[core]").unwrap();
+        fs::create_dir_all(directory.path().join("sub/.git")).unwrap();
+        fs::write(directory.path().join("sub/.git/config"), "[core]").unwrap();
+        for path in [
+            ".git/config",
+            ".GIT/config",
+            ".git./config",
+            "sub/.git/config",
+            "src./a.ts",
+            "src /a.ts",
+        ] {
+            assert!(read_file(directory.path(), path).is_err(), "{path}");
+        }
+        #[cfg(windows)]
+        {
+            // The 8.3 short name resolves to the real `.git` folder.
+            if let Ok(short) = short_name(&directory.path().join(".git")) {
+                assert!(
+                    read_file(directory.path(), &format!("{short}/config")).is_err(),
+                    "{short}"
+                );
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    fn short_name(path: &Path) -> Result<String, ()> {
+        let output = std::process::Command::new("cmd")
+            .args([
+                "/C",
+                "for %I in (\"",
+                &path.display().to_string(),
+                "\") do @echo %~snxI",
+            ])
+            .output()
+            .map_err(|_| ())?;
+        let name = String::from_utf8_lossy(&output.stdout).trim().to_owned();
+        if name.is_empty() || name.eq_ignore_ascii_case(".git") {
+            Err(())
+        } else {
+            Ok(name)
+        }
     }
 }

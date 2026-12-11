@@ -46,8 +46,21 @@ let state = initialState();
 let revealCounter = 0;
 const listeners = new Set<() => void>();
 
+let reportedUnsaved = false;
+/** Per-file count of saves started and finished; a refresh read that overlaps one is stale. */
+const writes = new Map<string, number>();
+
+/** Rust asks before the window closes while any file has unsaved edits. */
+function reportUnsaved() {
+  const unsaved = state.files.some((file) => file.dirty);
+  if (unsaved === reportedUnsaved) return;
+  reportedUnsaved = unsaved;
+  desktop.setUnsavedEdits(unsaved).catch(() => undefined);
+}
+
 function publish(next: FilesState) {
   state = next;
+  reportUnsaved();
   for (const listener of listeners) listener();
 }
 
@@ -200,6 +213,8 @@ export const filesStore = {
     const projectId = state.projectId;
     if (!current?.file || !projectId || current.draft === null) return;
     const content = current.draft;
+    const writeKey = key(current.path);
+    writes.set(writeKey, (writes.get(writeKey) ?? 0) + 1);
     try {
       const saved = await desktop.writeProjectFile(
         projectId,
@@ -224,6 +239,8 @@ export const filesStore = {
       } else {
         appStore.showError(message.replace(CHANGED_ON_DISK, "").trim());
       }
+    } finally {
+      writes.set(writeKey, (writes.get(writeKey) ?? 0) + 1);
     }
   },
 
@@ -292,12 +309,15 @@ export const filesStore = {
     const current = activeFile();
     if (!current?.file || projectId !== state.projectId) return;
     if (touched && !touched.some((path) => key(path) === key(current.path))) return;
+    const writesBefore = writes.get(key(current.path)) ?? 0;
     let fresh: ProjectFile;
     try {
       fresh = await desktop.readProjectFile(projectId, current.path);
     } catch {
       return;
     }
+    // A save started or finished meanwhile: the read may predate it.
+    if ((writes.get(key(current.path)) ?? 0) !== writesBefore) return;
     const latest = state.files.find((file) => file.path === current.path);
     if (!latest?.file || fresh.modifiedMs === latest.file.modifiedMs) return;
     updateFile(current.path, (file) =>
@@ -318,4 +338,6 @@ export function useFilesStore<T>(selector: (value: FilesState) => T): T {
 export function resetFilesStoreForTests() {
   state = initialState();
   revealCounter = 0;
+  reportedUnsaved = false;
+  writes.clear();
 }

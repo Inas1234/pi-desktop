@@ -51,7 +51,11 @@ export function parseFileTarget(raw: string): FileTarget | null {
   let value = raw.trim();
   if (!value || value.length > MAX_PATH_LENGTH || /\s/.test(value)) return null;
   if (/^file:\/\//i.test(value)) {
-    value = decodeURIComponent(value.slice(7)).replace(/^\/(?=[A-Za-z]:)/, "");
+    try {
+      value = decodeURIComponent(value.slice(7)).replace(/^\/(?=[A-Za-z]:)/, "");
+    } catch {
+      return null; // a malformed escape such as `100%.txt`
+    }
   } else if (/^[a-z][a-z0-9+.-]*:/i.test(value) && !/^[A-Za-z]:[\\/]/.test(value)) {
     return null; // a URL scheme such as https: or mailto:
   }

@@ -207,6 +207,7 @@ export const desktop = {
     expectedModifiedMs: number,
   ) =>
     call<SavedProjectFile>("write_project_file", { projectId, path, content, expectedModifiedMs }),
+  setUnsavedEdits: (unsaved: boolean) => call<void>("set_unsaved_edits", { unsaved }),
   listTerminalShells: () => call<TerminalShellOption[]>("list_terminal_shells"),
   async openTerminal(
     projectId: string,

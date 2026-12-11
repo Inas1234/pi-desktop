@@ -114,7 +114,20 @@ pub fn split_leading_file_blocks(text: &str) -> (Vec<String>, &str) {
             break;
         }
         let body = &after_open[name_end + 2..];
-        let Some(close) = body.find(CLOSE) else {
+        // Desktop and Pi's CLI write `<file name="x">\n{text}\n</file>\n`, or `</file>` right
+        // after the tag for images. The close must start a line and end one, so a `</file>`
+        // inside the attached text does not end the block early.
+        let close = if body.starts_with(CLOSE) {
+            Some(0)
+        } else {
+            body.match_indices("\n</file>")
+                .map(|(index, _)| index + 1)
+                .find(|&index| {
+                    let after = &body[index + CLOSE.len()..];
+                    after.is_empty() || after.starts_with('\n') || after.starts_with("\r\n")
+                })
+        };
+        let Some(close) = close else {
             break;
         };
         names.push(name.to_owned());
@@ -533,6 +546,14 @@ mod tests {
         let (names, rest) = split_leading_file_blocks(text);
         assert!(names.is_empty());
         assert_eq!(rest, text);
+    }
+
+    #[test]
+    fn a_closing_tag_inside_the_file_does_not_end_the_block() {
+        let text = "<file name=\"spec.md\">\nUse `</file>` to close.\n</file>\nreview it";
+        let (names, rest) = split_leading_file_blocks(text);
+        assert_eq!(names, vec!["spec.md".to_owned()]);
+        assert_eq!(rest, "review it");
     }
 
     #[test]

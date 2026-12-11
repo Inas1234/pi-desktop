@@ -451,7 +451,8 @@ export interface ProjectFile {
   path: string;
   kind: "text" | "image" | "binary";
   content: string | null;
-  lineEnding: "lf" | "crlf";
+  /** "mixed" files are shown but not edited: a textarea cannot keep their line endings. */
+  lineEnding: "lf" | "crlf" | "mixed";
   bom: boolean;
   bytes: number;
   modifiedMs: number;

@@ -169,6 +169,7 @@ pub fn run() {
             commands::read_project_file,
             commands::read_project_image,
             commands::write_project_file,
+            commands::set_unsaved_edits,
             commands::list_terminal_shells,
             commands::open_terminal,
             commands::write_terminal,

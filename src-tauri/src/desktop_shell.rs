@@ -17,6 +17,7 @@ use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
 use tauri_plugin_notification::NotificationExt;
 
@@ -25,6 +26,7 @@ use crate::{
     error::{AppError, AppResult},
     manager::{Attention, AttentionKind, ProjectManager},
     models::AppSettings,
+    project_files::{self, CloseAction},
 };
 
 pub const MAIN_WINDOW: &str = "main";
@@ -95,7 +97,14 @@ fn build_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
                     DesktopAction { action: "new-chat" },
                 );
             }
-            "quit" => app.exit(0),
+            "quit" => {
+                if project_files::has_unsaved_edits() {
+                    show_main(app);
+                    confirm_discard(app, |app| app.exit(0));
+                } else {
+                    app.exit(0);
+                }
+            }
             _ => {}
         })
         .on_tray_icon_event(|tray, event| {
@@ -122,10 +131,26 @@ fn handle_main_window_event<R: Runtime>(
 ) {
     let window = || app.get_webview_window(MAIN_WINDOW);
     match event {
-        WindowEvent::CloseRequested { api, .. } if config.settings().minimize_to_tray => {
-            api.prevent_close();
-            if let Some(window) = window() {
-                let _ = window.hide();
+        WindowEvent::CloseRequested { api, .. } => {
+            match project_files::close_action(
+                config.settings().minimize_to_tray,
+                project_files::has_unsaved_edits(),
+            ) {
+                CloseAction::Hide => {
+                    api.prevent_close();
+                    if let Some(window) = window() {
+                        let _ = window.hide();
+                    }
+                }
+                CloseAction::Confirm => {
+                    api.prevent_close();
+                    confirm_discard(app, |app| {
+                        if let Some(window) = app.get_webview_window(MAIN_WINDOW) {
+                            let _ = window.destroy();
+                        }
+                    });
+                }
+                CloseAction::Close => {}
             }
         }
         WindowEvent::Resized(_) if config.settings().minimize_to_tray => {
@@ -142,6 +167,28 @@ fn handle_main_window_event<R: Runtime>(
         }
         _ => {}
     }
+}
+
+/// Asks before unsaved edits in the Files tab are lost, then runs `discard` on yes.
+fn confirm_discard<R: Runtime>(
+    app: &AppHandle<R>,
+    discard: impl FnOnce(&AppHandle<R>) + Send + 'static,
+) {
+    let handle = app.clone();
+    app.dialog()
+        .message("Files you edited in Pi Desktop have unsaved changes. Close and lose them?")
+        .title("Unsaved edits")
+        .kind(MessageDialogKind::Warning)
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "Close without saving".into(),
+            "Cancel".into(),
+        ))
+        .show(move |close| {
+            if close {
+                project_files::set_unsaved_edits(false);
+                discard(&handle);
+            }
+        });
 }
 
 pub fn show_main<R: Runtime>(app: &AppHandle<R>) {

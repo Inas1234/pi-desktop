@@ -220,7 +220,7 @@ function FileActions({
   file: OpenFile;
   editing: boolean;
 }) {
-  const editable = file.file?.kind === "text" && !file.file.tooLarge;
+  const editable = isEditable(file);
   return (
     <div className="files-actions">
       {editable && (
@@ -379,6 +379,14 @@ function QuickOpen({
   );
 }
 
+function isEditable(file: OpenFile): boolean {
+  return file.file?.kind === "text" && !file.file.tooLarge && file.file.lineEnding !== "mixed";
+}
+
+/** Set when Esc leaves the editor, so the view that replaces it takes focus and a second Esc
+ * reaches the dock instead of the document body. */
+let focusViewOnMount = false;
+
 function FileBody({
   project,
   file,
@@ -418,10 +426,23 @@ function FileBody({
   const text = file.draft ?? data.content;
   if (text === null) return <p className="dock-state">Loading {fileName(file.path)}…</p>;
   const language = languageFor(file.path);
-  return editing ? (
-    <FileEditor text={text} />
-  ) : (
-    <FileView text={text} language={language} line={file.line} reveal={file.reveal} />
+  const editable = isEditable(file);
+  if (editing && editable) return <FileEditor text={text} />;
+  return (
+    <>
+      {data.lineEnding === "mixed" && (
+        <p className="files-note">
+          This file has mixed line endings, so it is read-only here to keep them as they are.
+        </p>
+      )}
+      <FileView
+        text={text}
+        language={language}
+        line={file.line}
+        reveal={file.reveal}
+        editable={editable}
+      />
+    </>
   );
 }
 
@@ -503,11 +524,13 @@ function FileView({
   language,
   line,
   reveal,
+  editable,
 }: {
   text: string;
   language: Language;
   line: number | null;
   reveal: number;
+  editable: boolean;
 }) {
   const lines = useMemo(() => text.split("\n"), [text]);
   const scrollRef = useRef<HTMLElement>(null);
@@ -523,6 +546,11 @@ function FileView({
       virtualizer.scrollToIndex(Math.min(line, lines.length) - 1, { align: "center" });
   }, [line, reveal]);
   const gutter = `${String(lines.length).length + 1}ch`;
+  useLayoutEffect(() => {
+    if (!focusViewOnMount) return;
+    focusViewOnMount = false;
+    scrollRef.current?.focus();
+  }, []);
 
   return (
     <section
@@ -531,7 +559,7 @@ function FileView({
       // biome-ignore lint/a11y/noNoninteractiveTabindex: lets keyboard users scroll the file
       tabIndex={0}
       aria-label="File contents"
-      onDoubleClick={() => filesStore.setEditing(true)}
+      onDoubleClick={() => editable && filesStore.setEditing(true)}
     >
       <div className="files-canvas" style={{ height: virtualizer.getTotalSize() }}>
         {virtualizer.getVirtualItems().map((item) => (
@@ -577,6 +605,7 @@ function FileEditor({ text }: { text: string }) {
     if (event.key === "Escape") {
       // Leave edit mode first; a second Esc closes the dock.
       event.preventDefault();
+      focusViewOnMount = true;
       filesStore.setEditing(false);
     } else if (event.key === "Tab" && !event.shiftKey && !event.ctrlKey && !event.altKey) {
       event.preventDefault();

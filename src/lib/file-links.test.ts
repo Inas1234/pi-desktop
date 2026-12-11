@@ -58,4 +58,9 @@ describe("looksLikeFilePath", () => {
       expect(looksLikeFilePath(value), value).toBe(false);
     }
   });
+
+  it("does not throw on a file URL with a stray percent sign", () => {
+    expect(() => parseFileTarget("file:///C:/100%.txt")).not.toThrow();
+    expect(parseFileTarget("file:///C:/100%.txt")).toBeNull();
+  });
 });

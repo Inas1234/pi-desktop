@@ -624,6 +624,11 @@ pub async fn write_project_file(
     .map_err(|error| AppError::Message(error.to_string()))?
 }
 
+#[tauri::command]
+pub fn set_unsaved_edits(unsaved: bool) {
+    project_files::set_unsaved_edits(unsaved);
+}
+
 fn command(command_type: &str) -> Map<String, Value> {
     let mut value = Map::new();
     value.insert("type".into(), Value::String(command_type.to_owned()));

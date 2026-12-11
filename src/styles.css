@@ -6179,6 +6179,13 @@ button.message-attachment:focus-visible {
   font-size: 10px;
   font-variant-numeric: tabular-nums;
 }
+.files-note {
+  margin: 0;
+  border-bottom: 1px solid var(--border);
+  padding: 5px 10px;
+  color: var(--muted);
+  font-size: 9px;
+}
 .files-notice {
   display: flex;
   flex-direction: column;

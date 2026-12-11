@@ -95,6 +95,19 @@ describe("FilesPanel", () => {
     await user.keyboard("{Escape}");
     expect(filesStore.getState().editing).toBe(false);
     expect(outer).not.toHaveBeenCalled();
+    // Focus lands back on the file so a second Esc reaches the dock.
+    expect(screen.getByRole("region", { name: "File contents" })).toHaveFocus();
+  });
+
+  it("shows a file with mixed line endings without offering to edit it", async () => {
+    const user = userEvent.setup();
+    onDisk = { ...file("a\nb\n"), path: "src/m.txt", lineEnding: "mixed" };
+    await filesStore.openFile("project", "src/m.txt");
+    render(<FilesPanel project={project} runtime={runtime} />);
+    expect(screen.queryByRole("button", { name: /Edit/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/mixed line endings/)).toBeInTheDocument();
+    await user.dblClick(screen.getByRole("region", { name: "File contents" }));
+    expect(filesStore.getState().editing).toBe(false);
   });
 
   it("offers Reload and Overwrite when Pi changed a file with unsaved edits", async () => {
