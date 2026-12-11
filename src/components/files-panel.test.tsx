@@ -143,4 +143,16 @@ describe("FilesPanel", () => {
     await user.keyboard("{Enter}");
     await vi.waitFor(() => expect(filesStore.getState().active).toBe("src/a.ts"));
   });
+
+  it("scrolls the active file's tab into view in a crowded strip", async () => {
+    const scrolled: Element[] = [];
+    Element.prototype.scrollIntoView = function scrollIntoView(this: Element) {
+      scrolled.push(this);
+    };
+    render(<FilesPanel project={project} runtime={runtime} />);
+    onDisk = { ...file("x"), path: "src/b.ts" };
+    await act(() => filesStore.openFile("project", "src/b.ts"));
+    expect(scrolled.at(-1)).toBe(screen.getByRole("tab", { name: "b.ts" }));
+    Reflect.deleteProperty(Element.prototype, "scrollIntoView");
+  });
 });

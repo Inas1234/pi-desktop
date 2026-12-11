@@ -86,6 +86,15 @@ export function FilesPanel({ project, runtime }: FilesPanelProps) {
     void filesStore.refreshIfTouched(project.id, null);
   }, []);
 
+  // A file opened from chat may land past the end of a crowded strip; keep its tab visible.
+  const tabsRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!state.active) return;
+    tabsRef.current
+      ?.querySelector('[role="tab"][aria-selected="true"]')
+      ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [state.active]);
+
   function requestClose(file: OpenFile) {
     if (file.dirty) setPendingClose(file);
     else filesStore.close(file.path);
@@ -114,7 +123,7 @@ export function FilesPanel({ project, runtime }: FilesPanelProps) {
         >
           <FileSearch size={13} aria-hidden="true" />
         </Button>
-        <div className="files-tabs" role="tablist" aria-label="Open files">
+        <div ref={tabsRef} className="files-tabs" role="tablist" aria-label="Open files">
           {files.map((file) => (
             <div
               key={file.path}

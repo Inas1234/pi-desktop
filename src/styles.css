@@ -873,6 +873,7 @@ textarea {
   padding: 0 12px;
   pointer-events: none;
   background: var(--canvas);
+  container: workspace-header / inline-size;
 }
 .workspace-header > div {
   display: flex;
@@ -893,6 +894,17 @@ textarea {
 }
 .workspace-package-button span {
   font-size: 8px;
+}
+/* With the sidebar and dock open the centre column can be narrower than the labelled buttons;
+   they drop to icons (each keeps its aria-label and tooltip) instead of overlapping the title. */
+@container workspace-header (max-width: 560px) {
+  .workspace-package-button {
+    width: 24px;
+    padding: 0;
+  }
+  .workspace-package-button span {
+    display: none;
+  }
 }
 .workspace-header strong {
   max-width: 400px;
